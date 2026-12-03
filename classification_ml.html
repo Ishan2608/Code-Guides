@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Classification — ML Reference Guide</title>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { roboto: ['Roboto', 'sans-serif'], mono: ['Roboto Mono', 'monospace'] },
+          colors: {
+            bg:      '#0d1117',
+            surface: '#161b22',
+            card:    '#1c2330',
+            border:  '#30363d',
+            accent:  '#58a6ff',
+            green:   '#3fb950',
+            purple:  '#bc8cff',
+            orange:  '#f0883e',
+            red:     '#ff7b72',
+            yellow:  '#d29922',
+            muted:   '#8b949e',
+            text:    '#e6edf3',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { background-color: #0d1117; color: #e6edf3; font-family: 'Roboto', sans-serif; font-size: 15px; line-height: 1.7; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #161b22; } ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+
+    /* ── Gradient text ── */
+    .grad-blue   { background: linear-gradient(90deg,#58a6ff,#79c0ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .grad-purple { background: linear-gradient(90deg,#bc8cff,#d2a8ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .grad-green  { background: linear-gradient(90deg,#3fb950,#7ee787); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+
+    /* ── Cards ── */
+    .card { background:#1c2330; border:1px solid #30363d; border-radius:12px; }
+    .card-accent { border-left: 3px solid #58a6ff; }
+    .card-green  { border-left: 3px solid #3fb950; }
+    .card-purple { border-left: 3px solid #bc8cff; }
+    .card-orange { border-left: 3px solid #f0883e; }
+    .card-red    { border-left: 3px solid #ff7b72; }
+
+    /* ── Code blocks ── */
+    pre { background:#0d1117; border:1px solid #30363d; border-radius:8px; padding:18px; overflow-x:auto; font-family:'Roboto Mono',monospace; font-size:13.5px; line-height:1.65; }
+    .kw  { color:#ff7b72; } /* keywords */
+    .fn  { color:#d2a8ff; } /* functions */
+    .str { color:#a5d6ff; } /* strings */
+    .cm  { color:#8b949e; font-style:italic; } /* comments */
+    .num { color:#f0883e; } /* numbers */
+    .cls { color:#7ee787; } /* class names */
+    .var { color:#e6edf3; }
+    .op  { color:#58a6ff; }
+
+    /* ── Section headings ── */
+    .section-label { font-size:11px; letter-spacing:3px; text-transform:uppercase; color:#58a6ff; font-weight:500; }
+    h1 { font-size:40px; font-weight:900; line-height:1.2; }
+    h2 { font-size:26px; font-weight:700; }
+    h3 { font-size:20px; font-weight:600; }
+    h4 { font-size:16px; font-weight:600; }
+
+    /* ── Table ── */
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th { background:#161b22; color:#8b949e; font-weight:500; text-transform:uppercase; letter-spacing:1px; font-size:12px; padding:10px 14px; border-bottom:1px solid #30363d; text-align:left; }
+    td { padding:10px 14px; border-bottom:1px solid #21262d; }
+    tr:last-child td { border-bottom:none; }
+    tr:hover td { background:#1c2330; }
+
+    /* ── Tags ── */
+    .tag { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:500; }
+
+    /* ── SVG Canvas ── */
+    .roc-canvas { background:#0d1117; border:1px solid #30363d; border-radius:10px; display:block; }
+
+    /* ── Step badges ── */
+    .step-badge { min-width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0; }
+
+    /* ── Algo grid ── */
+    .algo-grid { display:grid; grid-template-columns:1fr 1fr; gap:0; }
+    @media(max-width:900px){ .algo-grid { grid-template-columns:1fr; } }
+
+    /* ── Nav dots ── */
+    .nav-pill { transition:all .2s; }
+    .nav-pill:hover { background:#30363d; }
+
+    /* ── Divider ── */
+    .divider { border:none; border-top:1px solid #21262d; margin:40px 0; }
+
+    /* ── Confusion matrix cells ── */
+    .cm-tp { background:rgba(63,185,80,.18); border:1px solid rgba(63,185,80,.35); }
+    .cm-fp { background:rgba(255,123,114,.18); border:1px solid rgba(255,123,114,.35); }
+    .cm-fn { background:rgba(255,123,114,.18); border:1px solid rgba(255,123,114,.35); }
+    .cm-tn { background:rgba(63,185,80,.18); border:1px solid rgba(63,185,80,.35); }
+    .cm-cell { border-radius:8px; padding:14px; text-align:center; }
+
+    /* ── Fade-in on load ── */
+    @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+    .fade-up { animation: fadeUp .5s ease forwards; }
+    .delay-1 { animation-delay:.1s; opacity:0; } .delay-2 { animation-delay:.2s; opacity:0; }
+    .delay-3 { animation-delay:.3s; opacity:0; } .delay-4 { animation-delay:.4s; opacity:0; }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════  HERO  ═══════════════════════════ -->
+<header style="background:linear-gradient(180deg,#161b22 0%,#0d1117 100%); border-bottom:1px solid #21262d;">
+  <div class="max-w-5xl mx-auto px-6 py-16">
+    <p class="section-label fade-up mb-3">Supervised Learning · Machine Learning</p>
+    <h1 class="fade-up delay-1 mb-4">
+      <span class="grad-blue">Classification</span><br/>
+      <span style="color:#8b949e;font-weight:300;font-size:28px;">A Complete Reference Guide</span>
+    </h1>
+    <p class="fade-up delay-2 text-muted max-w-2xl" style="color:#8b949e;font-size:16px;">
+      From theory to implementation — covering types, evaluation metrics, ROC/AUC analysis,
+      and production-ready scikit-learn code for Logistic Regression, KNN, and Naïve Bayes.
+    </p>
+    <div class="fade-up delay-3 flex flex-wrap gap-2 mt-6">
+      <span class="tag" style="background:rgba(88,166,255,.12);color:#58a6ff;">scikit-learn</span>
+      <span class="tag" style="background:rgba(63,185,80,.12);color:#3fb950;">Python 3.x</span>
+      <span class="tag" style="background:rgba(188,140,255,.12);color:#bc8cff;">Supervised Learning</span>
+      <span class="tag" style="background:rgba(240,136,62,.12);color:#f0883e;">Evaluation Metrics</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════  TABLE OF CONTENTS  ═══════════════ -->
+<nav style="background:#161b22;border-bottom:1px solid #21262d;position:sticky;top:0;z-index:50;">
+  <div class="max-w-5xl mx-auto px-6 py-3 flex flex-wrap gap-1">
+    <a href="#definition"   class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">01 · Definition</a>
+    <a href="#types"        class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">02 · Types</a>
+    <a href="#metrics"      class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">03 · Metrics</a>
+    <a href="#roc"          class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">04 · ROC &amp; AUC</a>
+    <a href="#algorithms"   class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">05 · Algorithms</a>
+    <a href="#summary"      class="nav-pill text-muted px-3 py-1 rounded text-sm" style="color:#8b949e;text-decoration:none;">06 · Summary</a>
+  </div>
+</nav>
+
+<main class="max-w-5xl mx-auto px-6 py-12">
+
+<!-- ═══════════════════════  01 DEFINITION  ═══════════════════════ -->
+<section id="definition" class="mb-16">
+  <p class="section-label mb-2">01</p>
+  <h2 class="mb-6">What is Classification?</h2>
+
+  <div class="card card-accent p-6 mb-6">
+    <p style="font-size:17px;line-height:1.8;">
+      <strong>Classification</strong> is a supervised learning task where an algorithm learns a mapping function
+      <code style="background:#0d1117;padding:2px 7px;border-radius:4px;color:#d2a8ff;">f: X → Y</code>
+      from labeled training data, in which the output variable <strong>Y</strong> is a
+      <em>discrete category</em> (class label) rather than a continuous value.
+      The goal is to predict the class of unseen input samples with maximum accuracy.
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 gap-4" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+    <div class="card p-5">
+      <div class="text-2xl mb-2">🎯</div>
+      <h4 class="mb-1" style="color:#58a6ff;">Objective</h4>
+      <p style="color:#8b949e;">Assign an input sample to one of a predefined set of categories.</p>
+    </div>
+    <div class="card p-5">
+      <div class="text-2xl mb-2">📦</div>
+      <h4 class="mb-1" style="color:#3fb950;">Input</h4>
+      <p style="color:#8b949e;">Feature vectors (numerical or categorical) paired with ground-truth labels.</p>
+    </div>
+    <div class="card p-5">
+      <div class="text-2xl mb-2">📤</div>
+      <h4 class="mb-1" style="color:#bc8cff;">Output</h4>
+      <p style="color:#8b949e;">A discrete class label or probability distribution over classes.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ═══════════════════════  02 TYPES  ═══════════════════════ -->
+<section id="types" class="mb-16">
+  <p class="section-label mb-2">02</p>
+  <h2 class="mb-8">Types of Classification</h2>
+
+  <!-- Binary -->
+  <div class="card card-accent p-6 mb-5">
+    <div class="flex items-start gap-4">
+      <span class="tag" style="background:rgba(88,166,255,.15);color:#58a6ff;white-space:nowrap;margin-top:2px;">Binary</span>
+      <div>
+        <h3 class="mb-2">Binary Classification</h3>
+        <p style="color:#c9d1d9;">The target variable has exactly <strong>two</strong> mutually exclusive classes, conventionally labeled
+          <code style="background:#0d1117;padding:1px 6px;border-radius:4px;color:#7ee787;">0</code> (negative) and
+          <code style="background:#0d1117;padding:1px 6px;border-radius:4px;color:#ff7b72;">1</code> (positive).
+          One decision boundary separates the feature space into two regions.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span style="font-size:14px;color:#8b949e;">Examples:</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Spam Detection</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Fraud Detection</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Disease Diagnosis</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Churn Prediction</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Class -->
+  <div class="card card-purple p-6 mb-5">
+    <div class="flex items-start gap-4">
+      <span class="tag" style="background:rgba(188,140,255,.15);color:#bc8cff;white-space:nowrap;margin-top:2px;">Multi-Class</span>
+      <div>
+        <h3 class="mb-2">Multi-Class Classification</h3>
+        <p style="color:#c9d1d9;">The target variable has <strong>three or more</strong> classes, and each instance is assigned to exactly <em>one</em> class.
+          Algorithms use strategies like <strong>One-vs-Rest (OvR)</strong> or <strong>One-vs-One (OvO)</strong> to extend binary classifiers.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span style="font-size:14px;color:#8b949e;">Examples:</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Digit Recognition (0–9)</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Iris Species</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">News Categorization</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Label -->
+  <div class="card card-green p-6 mb-6">
+    <div class="flex items-start gap-4">
+      <span class="tag" style="background:rgba(63,185,80,.15);color:#3fb950;white-space:nowrap;margin-top:2px;">Multi-Label</span>
+      <div>
+        <h3 class="mb-2">Multi-Label Classification</h3>
+        <p style="color:#c9d1d9;">Each instance can simultaneously belong to <strong>multiple classes</strong> (non-mutually exclusive).
+          The output is a binary vector of length equal to the number of labels.
+          Requires specialized algorithms or problem transformation techniques.
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span style="font-size:14px;color:#8b949e;">Examples:</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Image Tagging</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Movie Genres</span>
+          <span class="tag" style="background:#21262d;color:#c9d1d9;">Document Topics</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Comparison Table -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3" style="border-bottom:1px solid #30363d;">
+      <h4 style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Quick Comparison</h4>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Type</th><th>Classes per Sample</th><th>Output Format</th><th>Strategy</th>
+      </tr></thead>
+      <tbody>
+        <tr><td><span style="color:#58a6ff;">Binary</span></td><td>Exactly 1 of 2</td><td>Scalar (0 or 1)</td><td>Single model</td></tr>
+        <tr><td><span style="color:#bc8cff;">Multi-Class</span></td><td>Exactly 1 of K</td><td>Integer label</td><td>OvR / OvO / Softmax</td></tr>
+        <tr><td><span style="color:#3fb950;">Multi-Label</span></td><td>0 or more of K</td><td>Binary vector [K]</td><td>Binary Relevance / Classifier Chains</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ═══════════════════════  03 METRICS  ═══════════════════════ -->
+<section id="metrics" class="mb-16">
+  <p class="section-label mb-2">03</p>
+  <h2 class="mb-4">Evaluation Metrics</h2>
+  <p style="color:#8b949e;" class="mb-8">All core classification metrics derive from the four cells of the <strong style="color:#e6edf3;">Confusion Matrix</strong>.</p>
+
+  <!-- Confusion Matrix visual -->
+  <div class="card p-6 mb-8">
+    <h3 class="mb-6 text-center">Confusion Matrix</h3>
+    <div class="flex justify-center mb-6">
+      <div style="max-width:480px;width:100%;">
+        <!-- Axis labels -->
+        <div class="flex mb-2">
+          <div style="width:120px;"></div>
+          <div class="flex-1 text-center" style="font-size:13px;color:#8b949e;letter-spacing:1px;text-transform:uppercase;">Predicted Positive</div>
+          <div class="flex-1 text-center" style="font-size:13px;color:#8b949e;letter-spacing:1px;text-transform:uppercase;">Predicted Negative</div>
+        </div>
+        <div class="flex items-center mb-2">
+          <div style="width:120px;font-size:13px;color:#8b949e;text-align:right;padding-right:12px;text-transform:uppercase;letter-spacing:1px;">Actual Positive</div>
+          <div class="cm-cell cm-tp flex-1 mx-1">
+            <div style="font-size:22px;font-weight:700;color:#3fb950;">TP</div>
+            <div style="font-size:12px;color:#7ee787;">True Positive</div>
+          </div>
+          <div class="cm-cell cm-fn flex-1 mx-1">
+            <div style="font-size:22px;font-weight:700;color:#ff7b72;">FN</div>
+            <div style="font-size:12px;color:#ff7b72;">False Negative</div>
+          </div>
+        </div>
+        <div class="flex items-center">
+          <div style="width:120px;font-size:13px;color:#8b949e;text-align:right;padding-right:12px;text-transform:uppercase;letter-spacing:1px;">Actual Negative</div>
+          <div class="cm-cell cm-fp flex-1 mx-1">
+            <div style="font-size:22px;font-weight:700;color:#ff7b72;">FP</div>
+            <div style="font-size:12px;color:#ff7b72;">False Positive</div>
+          </div>
+          <div class="cm-cell cm-tn flex-1 mx-1">
+            <div style="font-size:22px;font-weight:700;color:#3fb950;">TN</div>
+            <div style="font-size:12px;color:#7ee787;">True Negative</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
+      <div class="p-3 rounded" style="background:#0d1117;">
+        <span style="color:#3fb950;font-weight:700;">TP</span><span style="color:#8b949e;"> — </span>Predicted Positive, Actually Positive
+      </div>
+      <div class="p-3 rounded" style="background:#0d1117;">
+        <span style="color:#ff7b72;font-weight:700;">FP</span><span style="color:#8b949e;"> — </span>Predicted Positive, Actually Negative
+      </div>
+      <div class="p-3 rounded" style="background:#0d1117;">
+        <span style="color:#ff7b72;font-weight:700;">FN</span><span style="color:#8b949e;"> — </span>Predicted Negative, Actually Positive
+      </div>
+      <div class="p-3 rounded" style="background:#0d1117;">
+        <span style="color:#3fb950;font-weight:700;">TN</span><span style="color:#8b949e;"> — </span>Predicted Negative, Actually Negative
+      </div>
+    </div>
+  </div>
+
+  <!-- Metrics cards -->
+  <div class="grid gap-4" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
+
+    <div class="card card-accent p-5">
+      <h4 style="color:#58a6ff;" class="mb-1">Accuracy</h4>
+      <div class="py-3 px-4 rounded my-2 text-center" style="background:#0d1117;font-size:17px;font-family:'Roboto Mono',monospace;">
+        <span style="color:#e6edf3;">(TP + TN)</span> <span style="color:#58a6ff;">/</span> <span style="color:#e6edf3;">(TP + TN + FP + FN)</span>
+      </div>
+      <p style="color:#8b949e;">Proportion of all correct predictions. Simple but misleading on imbalanced datasets — a model predicting all majority class can achieve high accuracy.</p>
+      <div class="mt-2"><span class="tag" style="background:rgba(88,166,255,.1);color:#58a6ff;">Best for: Balanced classes</span></div>
+    </div>
+
+    <div class="card card-green p-5">
+      <h4 style="color:#3fb950;" class="mb-1">Precision</h4>
+      <div class="py-3 px-4 rounded my-2 text-center" style="background:#0d1117;font-size:17px;font-family:'Roboto Mono',monospace;">
+        <span style="color:#e6edf3;">TP</span> <span style="color:#58a6ff;">/</span> <span style="color:#e6edf3;">(TP + FP)</span>
+      </div>
+      <p style="color:#8b949e;">Of all positive predictions, how many were actually positive? Penalizes False Positives. Critical when the cost of false alarms is high (e.g., spam filters).</p>
+      <div class="mt-2"><span class="tag" style="background:rgba(63,185,80,.1);color:#3fb950;">Best for: Minimize false alarms</span></div>
+    </div>
+
+    <div class="card card-orange p-5">
+      <h4 style="color:#f0883e;" class="mb-1">Recall (Sensitivity / TPR)</h4>
+      <div class="py-3 px-4 rounded my-2 text-center" style="background:#0d1117;font-size:17px;font-family:'Roboto Mono',monospace;">
+        <span style="color:#e6edf3;">TP</span> <span style="color:#58a6ff;">/</span> <span style="color:#e6edf3;">(TP + FN)</span>
+      </div>
+      <p style="color:#8b949e;">Of all actual positives, how many were correctly identified? Penalizes False Negatives. Critical when missing a positive is costly (e.g., cancer screening).</p>
+      <div class="mt-2"><span class="tag" style="background:rgba(240,136,62,.1);color:#f0883e;">Best for: Minimize missed cases</span></div>
+    </div>
+
+    <div class="card card-purple p-5">
+      <h4 style="color:#bc8cff;" class="mb-1">F1 Score</h4>
+      <div class="py-3 px-4 rounded my-2 text-center" style="background:#0d1117;font-size:17px;font-family:'Roboto Mono',monospace;">
+        <span style="color:#e6edf3;">2 × (P × R)</span> <span style="color:#58a6ff;">/</span> <span style="color:#e6edf3;">(P + R)</span>
+      </div>
+      <p style="color:#8b949e;">Harmonic mean of Precision and Recall. Balances both concerns. Preferred when classes are imbalanced or both FP and FN costs are significant.</p>
+      <div class="mt-2"><span class="tag" style="background:rgba(188,140,255,.1);color:#bc8cff;">Best for: Imbalanced datasets</span></div>
+    </div>
+
+    <div class="card card-red p-5">
+      <h4 style="color:#ff7b72;" class="mb-1">False Positive Rate (FPR)</h4>
+      <div class="py-3 px-4 rounded my-2 text-center" style="background:#0d1117;font-size:17px;font-family:'Roboto Mono',monospace;">
+        <span style="color:#e6edf3;">FP</span> <span style="color:#58a6ff;">/</span> <span style="color:#e6edf3;">(FP + TN)</span>
+      </div>
+      <p style="color:#8b949e;">Of all actual negatives, how many were incorrectly flagged as positive? The x-axis of the ROC curve. A lower FPR indicates fewer false alarms.</p>
+      <div class="mt-2"><span class="tag" style="background:rgba(255,123,114,.1);color:#ff7b72;">Used in: ROC Curve (x-axis)</span></div>
+    </div>
+
+    <div class="card p-5" style="border-left:3px solid #d29922;">
+      <h4 style="color:#d29922;" class="mb-1">Summary: TPR vs FPR</h4>
+      <div class="mt-3">
+        <div class="flex gap-3 items-start mb-3">
+          <span class="tag" style="background:rgba(240,136,62,.15);color:#f0883e;">TPR = Recall</span>
+          <p style="color:#8b949e;font-size:14px;">High TPR = model catches most real positives (ROC y-axis). Aim: push towards 1.0.</p>
+        </div>
+        <div class="flex gap-3 items-start">
+          <span class="tag" style="background:rgba(255,123,114,.15);color:#ff7b72;">FPR = 1−Specificity</span>
+          <p style="color:#8b949e;font-size:14px;">Low FPR = model rarely misclassifies negatives (ROC x-axis). Aim: push towards 0.0.</p>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end metrics grid -->
+
+  <!-- Scikit metrics code -->
+  <div class="card mt-6 overflow-hidden">
+    <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#161b22;">
+      <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+      <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+      <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+      <span style="font-size:13px;color:#8b949e;margin-left:8px;">metrics_evaluation.py</span>
+    </div>
+<pre><span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> (
+    <span class="fn">accuracy_score</span>, <span class="fn">precision_score</span>, <span class="fn">recall_score</span>,
+    <span class="fn">f1_score</span>, <span class="fn">confusion_matrix</span>, <span class="fn">classification_report</span>
+)
+
+<span class="cm"># y_true: actual labels, y_pred: model predictions</span>
+<span class="var">accuracy</span>  <span class="op">=</span> <span class="fn">accuracy_score</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>)
+<span class="var">precision</span> <span class="op">=</span> <span class="fn">precision_score</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>)   <span class="cm"># binary default</span>
+<span class="var">recall</span>    <span class="op">=</span> <span class="fn">recall_score</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>)
+<span class="var">f1</span>        <span class="op">=</span> <span class="fn">f1_score</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>)
+<span class="var">cm</span>        <span class="op">=</span> <span class="fn">confusion_matrix</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>)   <span class="cm"># [[TN,FP],[FN,TP]]</span>
+
+<span class="cm"># For multi-class: set average='macro' | 'weighted' | 'micro'</span>
+<span class="var">f1_multi</span> <span class="op">=</span> <span class="fn">f1_score</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>, average<span class="op">=</span><span class="str">'weighted'</span>)
+
+<span class="cm"># Full breakdown per class</span>
+<span class="fn">print</span>(<span class="fn">classification_report</span>(<span class="var">y_true</span>, <span class="var">y_pred</span>))</pre>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ═══════════════════════  04 ROC & AUC  ═══════════════════════ -->
+<section id="roc" class="mb-16">
+  <p class="section-label mb-2">04</p>
+  <h2 class="mb-4">ROC Curve &amp; AUC</h2>
+  <p style="color:#8b949e;" class="mb-8">The <strong style="color:#e6edf3;">Receiver Operating Characteristic</strong> curve visualizes classifier performance across all classification thresholds.</p>
+
+  <!-- ROC SVG Visualization -->
+  <div class="card p-6 mb-8">
+    <h3 class="mb-6 text-center">ROC Curve — Interactive Visualization</h3>
+    <div class="flex justify-center">
+      <svg viewBox="0 0 520 420" class="roc-canvas" style="max-width:520px;width:100%;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="fillA" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.25"/>
+            <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.02"/>
+          </linearGradient>
+          <linearGradient id="fillB" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#3fb950" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#3fb950" stop-opacity="0.02"/>
+          </linearGradient>
+          <linearGradient id="fillC" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f0883e" stop-opacity="0.15"/>
+            <stop offset="100%" stop-color="#f0883e" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Grid -->
+        <line x1="70" y1="20" x2="70" y2="360" stroke="#21262d" stroke-width="1"/>
+        <line x1="70" y1="360" x2="480" y2="360" stroke="#21262d" stroke-width="1"/>
+        <line x1="70" y1="360" x2="480" y2="20" stroke="#30363d" stroke-width="1" stroke-dasharray="6,4"/>
+
+        <!-- Grid lines -->
+        <line x1="70" y1="260" x2="480" y2="260" stroke="#21262d" stroke-width="0.5"/>
+        <line x1="70" y1="160" x2="480" y2="160" stroke="#21262d" stroke-width="0.5"/>
+        <line x1="70" y1="60"  x2="480" y2="60"  stroke="#21262d" stroke-width="0.5"/>
+        <line x1="175" y1="20" x2="175" y2="360" stroke="#21262d" stroke-width="0.5"/>
+        <line x1="275" y1="20" x2="275" y2="360" stroke="#21262d" stroke-width="0.5"/>
+        <line x1="375" y1="20" x2="375" y2="360" stroke="#21262d" stroke-width="0.5"/>
+
+        <!-- Tick labels -->
+        <text x="65" y="364" text-anchor="end" fill="#8b949e" font-size="12" font-family="Roboto Mono">0</text>
+        <text x="175" y="374" text-anchor="middle" fill="#8b949e" font-size="12" font-family="Roboto Mono">0.25</text>
+        <text x="275" y="374" text-anchor="middle" fill="#8b949e" font-size="12" font-family="Roboto Mono">0.50</text>
+        <text x="375" y="374" text-anchor="middle" fill="#8b949e" font-size="12" font-family="Roboto Mono">0.75</text>
+        <text x="480" y="374" text-anchor="middle" fill="#8b949e" font-size="12" font-family="Roboto Mono">1.0</text>
+
+        <text x="62" y="264" text-anchor="end" fill="#8b949e" font-size="12" font-family="Roboto Mono">0.25</text>
+        <text x="62" y="164" text-anchor="end" fill="#8b949e" font-size="12" font-family="Roboto Mono">0.75</text>
+        <text x="62" y="64"  text-anchor="end" fill="#8b949e" font-size="12" font-family="Roboto Mono">1.0</text>
+
+        <!-- Axis labels -->
+        <text x="275" y="400" text-anchor="middle" fill="#8b949e" font-size="13" font-family="Roboto">FPR (False Positive Rate)</text>
+        <text x="16" y="190" text-anchor="middle" fill="#8b949e" font-size="13" font-family="Roboto" transform="rotate(-90,16,190)">TPR (True Positive Rate)</text>
+
+        <!-- Curve A — Excellent (AUC~0.97) -->
+        <path d="M70,360 C100,240 130,80 170,55 C220,30 280,28 480,20"
+              fill="url(#fillA)" stroke="#58a6ff" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- Curve B — Good (AUC~0.82) -->
+        <path d="M70,360 C120,280 190,150 240,110 C300,70 380,45 480,20"
+              fill="url(#fillB)" stroke="#3fb950" stroke-width="2" stroke-linejoin="round" stroke-dasharray="7,3"/>
+        <!-- Curve C — Poor (AUC~0.62) -->
+        <path d="M70,360 C130,320 200,240 280,190 C340,155 400,100 480,20"
+              fill="url(#fillC)" stroke="#f0883e" stroke-width="2" stroke-linejoin="round" stroke-dasharray="4,4"/>
+
+        <!-- Annotation dots -->
+        <circle cx="170" cy="55" r="5" fill="#58a6ff" opacity="0.9"/>
+        <text x="180" y="52" fill="#58a6ff" font-size="12" font-family="Roboto Mono">Elbow (FPR≈0.08, TPR≈0.91)</text>
+
+        <!-- AUC labels -->
+        <rect x="80" y="30" width="130" height="22" rx="4" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+        <text x="145" y="45" text-anchor="middle" fill="#58a6ff" font-size="12" font-family="Roboto" font-weight="500">Excellent — AUC ≈ 0.97</text>
+
+        <rect x="80" y="58" width="120" height="22" rx="4" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+        <text x="140" y="73" text-anchor="middle" fill="#3fb950" font-size="12" font-family="Roboto" font-weight="500">Good — AUC ≈ 0.82</text>
+
+        <rect x="80" y="86" width="110" height="22" rx="4" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+        <text x="135" y="101" text-anchor="middle" fill="#f0883e" font-size="12" font-family="Roboto" font-weight="500">Poor — AUC ≈ 0.62</text>
+
+        <!-- Random classifier label -->
+        <text x="400" y="200" fill="#30363d" font-size="12" font-family="Roboto" transform="rotate(-45,400,200)">Random (AUC=0.5)</text>
+
+        <!-- Perfect point -->
+        <circle cx="70" cy="20" r="5" fill="#d29922" opacity="0.8"/>
+        <text x="80" y="18" fill="#d29922" font-size="11" font-family="Roboto">Perfect (0,1)</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- ROC Breakdown -->
+  <div class="grid gap-4 mb-6" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));">
+    <div class="card card-accent p-5">
+      <h4 style="color:#58a6ff;" class="mb-3">What is the ROC Curve?</h4>
+      <ul style="color:#c9d1d9;" class="space-y-2">
+        <li style="font-size:14px;">• Plots <strong>TPR (y-axis)</strong> vs <strong>FPR (x-axis)</strong> at every possible classification threshold from 0 to 1.</li>
+        <li style="font-size:14px;">• Each point on the curve represents a different threshold setting — moving the threshold trades off TPR against FPR.</li>
+        <li style="font-size:14px;">• Does not depend on class distribution, making it robust to imbalanced datasets.</li>
+      </ul>
+    </div>
+    <div class="card card-green p-5">
+      <h4 style="color:#3fb950;" class="mb-3">What is AUC?</h4>
+      <ul style="color:#c9d1d9;" class="space-y-2">
+        <li style="font-size:14px;">• <strong>Area Under the ROC Curve</strong> — a single scalar summary of classifier quality.</li>
+        <li style="font-size:14px;">• Probabilistic interpretation: the probability that a randomly chosen positive instance is ranked higher than a randomly chosen negative instance.</li>
+        <li style="font-size:14px;">• Ranges from 0.0 to 1.0; higher is better.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- AUC Interpretation Table -->
+  <div class="card overflow-hidden mb-6">
+    <div class="px-5 py-3" style="border-bottom:1px solid #30363d;">
+      <h4 style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">AUC Interpretation Guide</h4>
+    </div>
+    <table>
+      <thead><tr><th>AUC Range</th><th>Performance</th><th>Interpretation</th></tr></thead>
+      <tbody>
+        <tr><td style="color:#d29922;font-weight:600;">= 1.00</td><td><span class="tag" style="background:rgba(210,153,34,.15);color:#d29922;">Perfect</span></td><td>Model perfectly separates all classes. Rarely seen; likely overfitting.</td></tr>
+        <tr><td style="color:#58a6ff;font-weight:600;">0.90 – 0.99</td><td><span class="tag" style="background:rgba(88,166,255,.12);color:#58a6ff;">Excellent</span></td><td>Strong discriminative power. Production-ready for most use-cases.</td></tr>
+        <tr><td style="color:#3fb950;font-weight:600;">0.80 – 0.89</td><td><span class="tag" style="background:rgba(63,185,80,.12);color:#3fb950;">Good</span></td><td>Solid performance. May need tuning for high-stakes scenarios.</td></tr>
+        <tr><td style="color:#f0883e;font-weight:600;">0.70 – 0.79</td><td><span class="tag" style="background:rgba(240,136,62,.12);color:#f0883e;">Fair</span></td><td>Moderate separation. Model benefits from better features or tuning.</td></tr>
+        <tr><td style="color:#bc8cff;font-weight:600;">0.60 – 0.69</td><td><span class="tag" style="background:rgba(188,140,255,.12);color:#bc8cff;">Poor</span></td><td>Low discriminative ability. Significant improvement needed.</td></tr>
+        <tr><td style="color:#ff7b72;font-weight:600;">≈ 0.50</td><td><span class="tag" style="background:rgba(255,123,114,.12);color:#ff7b72;">Random</span></td><td>No better than random guessing. Model has learned nothing useful.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ROC Code -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#161b22;">
+      <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+      <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+      <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+      <span style="font-size:13px;color:#8b949e;margin-left:8px;">roc_auc.py</span>
+    </div>
+<pre><span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> <span class="fn">roc_curve</span>, <span class="fn">roc_auc_score</span>
+<span class="kw">import</span> <span class="cls">matplotlib.pyplot</span> <span class="kw">as</span> plt
+
+<span class="cm"># model.predict_proba returns [P(class=0), P(class=1)]</span>
+<span class="var">y_scores</span> <span class="op">=</span> <span class="var">model</span>.<span class="fn">predict_proba</span>(<span class="var">X_test</span>)[:, <span class="num">1</span>]   <span class="cm"># probability of positive class</span>
+
+<span class="var">fpr</span>, <span class="var">tpr</span>, <span class="var">thresholds</span> <span class="op">=</span> <span class="fn">roc_curve</span>(<span class="var">y_test</span>, <span class="var">y_scores</span>)
+<span class="var">auc</span> <span class="op">=</span> <span class="fn">roc_auc_score</span>(<span class="var">y_test</span>, <span class="var">y_scores</span>)
+
+plt.<span class="fn">figure</span>(figsize<span class="op">=</span>(<span class="num">7</span>, <span class="num">6</span>))
+plt.<span class="fn">plot</span>(<span class="var">fpr</span>, <span class="var">tpr</span>, label<span class="op">=</span><span class="str">f"AUC = {auc:.3f}"</span>, color<span class="op">=</span><span class="str">'#58a6ff'</span>, lw<span class="op">=</span><span class="num">2</span>)
+plt.<span class="fn">plot</span>([<span class="num">0</span>,<span class="num">1</span>],[<span class="num">0</span>,<span class="num">1</span>], <span class="str">'--'</span>, color<span class="op">=</span><span class="str">'#8b949e'</span>, label<span class="op">=</span><span class="str">'Random'</span>)
+plt.<span class="fn">xlabel</span>(<span class="str">'False Positive Rate'</span>); plt.<span class="fn">ylabel</span>(<span class="str">'True Positive Rate'</span>)
+plt.<span class="fn">title</span>(<span class="str">'ROC Curve'</span>);  plt.<span class="fn">legend</span>();  plt.<span class="fn">tight_layout</span>();  plt.<span class="fn">show</span>()</pre>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ═══════════════════════  05 ALGORITHMS  ═══════════════════════ -->
+<section id="algorithms" class="mb-16">
+  <p class="section-label mb-2">05</p>
+  <h2 class="mb-4">Classification Algorithms</h2>
+  <p style="color:#8b949e;" class="mb-10">Each algorithm is presented with a concise description, step-by-step logic, and a production-ready scikit-learn implementation.</p>
+
+  <!-- ─── Logistic Regression ─── -->
+  <div class="card overflow-hidden mb-8">
+    <div class="px-6 py-4 flex items-center justify-between flex-wrap gap-3" style="border-bottom:1px solid #30363d;background:#161b22;">
+      <div>
+        <h3 class="grad-blue" style="font-size:22px;">Logistic Regression</h3>
+        <p style="color:#8b949e;font-size:14px;margin-top:2px;">
+          A linear model that estimates class probability using the <strong style="color:#e6edf3;">sigmoid function</strong>, fitting a decision boundary via maximum likelihood estimation.
+        </p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <span class="tag" style="background:rgba(88,166,255,.1);color:#58a6ff;">Binary</span>
+        <span class="tag" style="background:rgba(188,140,255,.1);color:#bc8cff;">Multi-Class (OvR)</span>
+      </div>
+    </div>
+    <div class="algo-grid">
+      <!-- Left: steps -->
+      <div class="p-6" style="border-right:1px solid #30363d;">
+        <h4 class="mb-4" style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Step-by-Step Logic</h4>
+        <div class="space-y-4">
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(88,166,255,.15);color:#58a6ff;">1</div>
+            <div><strong style="font-size:15px;">Compute Linear Combination</strong><br/><span style="color:#8b949e;font-size:14px;">Calculate <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">z = wᵀx + b</code>, a weighted sum of input features.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(88,166,255,.15);color:#58a6ff;">2</div>
+            <div><strong style="font-size:15px;">Apply Sigmoid Activation</strong><br/><span style="color:#8b949e;font-size:14px;">Map z to a probability: <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">σ(z) = 1/(1+e⁻ᶻ)</code> — squashes output to (0,1).</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(88,166,255,.15);color:#58a6ff;">3</div>
+            <div><strong style="font-size:15px;">Minimize Binary Cross-Entropy</strong><br/><span style="color:#8b949e;font-size:14px;">Optimize log-loss using gradient descent or L-BFGS to find optimal weights.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(88,166,255,.15);color:#58a6ff;">4</div>
+            <div><strong style="font-size:15px;">Classify with Threshold</strong><br/><span style="color:#8b949e;font-size:14px;">If σ(z) ≥ 0.5 → class 1, else class 0. Threshold is tunable.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(88,166,255,.15);color:#58a6ff;">5</div>
+            <div><strong style="font-size:15px;">Extend to Multi-Class (Softmax)</strong><br/><span style="color:#8b949e;font-size:14px;">Use <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">multi_class='multinomial'</code> for softmax regression across K classes.</span></div>
+          </div>
+        </div>
+      </div>
+      <!-- Right: code -->
+      <div class="p-0">
+        <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#0d1117;">
+          <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+          <span style="font-size:12px;color:#8b949e;margin-left:8px;">logistic_regression.py</span>
+        </div>
+<pre style="border:none;border-radius:0;margin:0;height:100%;"><span class="kw">from</span> <span class="cls">sklearn.linear_model</span> <span class="kw">import</span> <span class="cls">LogisticRegression</span>
+<span class="kw">from</span> <span class="cls">sklearn.model_selection</span> <span class="kw">import</span> <span class="fn">train_test_split</span>
+<span class="kw">from</span> <span class="cls">sklearn.preprocessing</span> <span class="kw">import</span> <span class="cls">StandardScaler</span>
+<span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> <span class="fn">classification_report</span>
+
+<span class="cm"># 1. Split & scale features (LR is sensitive to scale)</span>
+<span class="var">X_train</span>, <span class="var">X_test</span>, <span class="var">y_train</span>, <span class="var">y_test</span> <span class="op">=</span> <span class="fn">train_test_split</span>(
+    <span class="var">X</span>, <span class="var">y</span>, test_size<span class="op">=</span><span class="num">0.2</span>, random_state<span class="op">=</span><span class="num">42</span>
+)
+<span class="var">scaler</span> <span class="op">=</span> <span class="cls">StandardScaler</span>()
+<span class="var">X_train</span> <span class="op">=</span> <span class="var">scaler</span>.<span class="fn">fit_transform</span>(<span class="var">X_train</span>)
+<span class="var">X_test</span>  <span class="op">=</span> <span class="var">scaler</span>.<span class="fn">transform</span>(<span class="var">X_test</span>)
+
+<span class="cm"># 2. Binary classification</span>
+<span class="var">lr_binary</span> <span class="op">=</span> <span class="cls">LogisticRegression</span>(
+    C<span class="op">=</span><span class="num">1.0</span>,           <span class="cm"># Inverse regularization strength</span>
+    max_iter<span class="op">=</span><span class="num">200</span>,
+    random_state<span class="op">=</span><span class="num">42</span>
+)
+<span class="var">lr_binary</span>.<span class="fn">fit</span>(<span class="var">X_train</span>, <span class="var">y_train</span>)
+
+<span class="cm"># 3. Multi-class (softmax / multinomial)</span>
+<span class="var">lr_multi</span> <span class="op">=</span> <span class="cls">LogisticRegression</span>(
+    multi_class<span class="op">=</span><span class="str">'multinomial'</span>,
+    solver<span class="op">=</span><span class="str">'lbfgs'</span>,
+    max_iter<span class="op">=</span><span class="num">300</span>
+)
+<span class="var">lr_multi</span>.<span class="fn">fit</span>(<span class="var">X_train</span>, <span class="var">y_train</span>)
+
+<span class="cm"># 4. Predict & evaluate</span>
+<span class="var">y_pred</span> <span class="op">=</span> <span class="var">lr_binary</span>.<span class="fn">predict</span>(<span class="var">X_test</span>)
+<span class="fn">print</span>(<span class="fn">classification_report</span>(<span class="var">y_test</span>, <span class="var">y_pred</span>))
+
+<span class="cm"># 5. Get class probabilities for ROC</span>
+<span class="var">proba</span> <span class="op">=</span> <span class="var">lr_binary</span>.<span class="fn">predict_proba</span>(<span class="var">X_test</span>)[:, <span class="num">1</span>]</pre>
+      </div>
+    </div><!-- algo-grid -->
+  </div><!-- card -->
+
+  <!-- ─── KNN ─── -->
+  <div class="card overflow-hidden mb-8">
+    <div class="px-6 py-4 flex items-center justify-between flex-wrap gap-3" style="border-bottom:1px solid #30363d;background:#161b22;">
+      <div>
+        <h3 class="grad-purple" style="font-size:22px;">K-Nearest Neighbors (KNN)</h3>
+        <p style="color:#8b949e;font-size:14px;margin-top:2px;">
+          A <strong style="color:#e6edf3;">non-parametric, instance-based</strong> algorithm that classifies a point by a majority vote among its K closest training neighbors.
+        </p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <span class="tag" style="background:rgba(88,166,255,.1);color:#58a6ff;">Binary</span>
+        <span class="tag" style="background:rgba(188,140,255,.1);color:#bc8cff;">Multi-Class</span>
+        <span class="tag" style="background:rgba(63,185,80,.1);color:#3fb950;">Multi-Label*</span>
+      </div>
+    </div>
+    <div class="algo-grid">
+      <div class="p-6" style="border-right:1px solid #30363d;">
+        <h4 class="mb-4" style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Step-by-Step Logic</h4>
+        <div class="space-y-4">
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(188,140,255,.15);color:#bc8cff;">1</div>
+            <div><strong style="font-size:15px;">Choose K &amp; Distance Metric</strong><br/><span style="color:#8b949e;font-size:14px;">Select hyperparameter K (odd for binary) and metric: Euclidean (default), Manhattan, or Minkowski.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(188,140,255,.15);color:#bc8cff;">2</div>
+            <div><strong style="font-size:15px;">Compute Pairwise Distances</strong><br/><span style="color:#8b949e;font-size:14px;">For each test point, compute distance to every training sample. Scale features first — KNN is distance-sensitive.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(188,140,255,.15);color:#bc8cff;">3</div>
+            <div><strong style="font-size:15px;">Find K Nearest Neighbors</strong><br/><span style="color:#8b949e;font-size:14px;">Sort distances and select the K training samples with the smallest distances.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(188,140,255,.15);color:#bc8cff;">4</div>
+            <div><strong style="font-size:15px;">Majority Vote</strong><br/><span style="color:#8b949e;font-size:14px;">Assign the most frequent class among the K neighbors. Use <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">weights='distance'</code> to weight closer neighbors more.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(188,140,255,.15);color:#bc8cff;">5</div>
+            <div><strong style="font-size:15px;">Tune K via Cross-Validation</strong><br/><span style="color:#8b949e;font-size:14px;">Use GridSearchCV to find optimal K. Low K → overfitting; High K → underfitting.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-0">
+        <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#0d1117;">
+          <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+          <span style="font-size:12px;color:#8b949e;margin-left:8px;">knn_classifier.py</span>
+        </div>
+<pre style="border:none;border-radius:0;margin:0;"><span class="kw">from</span> <span class="cls">sklearn.neighbors</span> <span class="kw">import</span> <span class="cls">KNeighborsClassifier</span>
+<span class="kw">from</span> <span class="cls">sklearn.model_selection</span> <span class="kw">import</span> <span class="fn">train_test_split</span>, <span class="cls">GridSearchCV</span>
+<span class="kw">from</span> <span class="cls">sklearn.preprocessing</span> <span class="kw">import</span> <span class="cls">StandardScaler</span>
+<span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> <span class="fn">classification_report</span>
+
+<span class="cm"># 1. Scale features — critical for KNN</span>
+<span class="var">scaler</span> <span class="op">=</span> <span class="cls">StandardScaler</span>()
+<span class="var">X_train_s</span> <span class="op">=</span> <span class="var">scaler</span>.<span class="fn">fit_transform</span>(<span class="var">X_train</span>)
+<span class="var">X_test_s</span>  <span class="op">=</span> <span class="var">scaler</span>.<span class="fn">transform</span>(<span class="var">X_test</span>)
+
+<span class="cm"># 2. Basic KNN — binary or multi-class (same API)</span>
+<span class="var">knn</span> <span class="op">=</span> <span class="cls">KNeighborsClassifier</span>(
+    n_neighbors<span class="op">=</span><span class="num">5</span>,
+    metric<span class="op">=</span><span class="str">'euclidean'</span>,
+    weights<span class="op">=</span><span class="str">'uniform'</span>  <span class="cm"># or 'distance'</span>
+)
+<span class="var">knn</span>.<span class="fn">fit</span>(<span class="var">X_train_s</span>, <span class="var">y_train</span>)
+
+<span class="cm"># 3. Find optimal K via GridSearch</span>
+<span class="var">param_grid</span> <span class="op">=</span> {<span class="str">'n_neighbors'</span>: <span class="fn">range</span>(<span class="num">1</span>, <span class="num">21</span>)}
+<span class="var">gs</span> <span class="op">=</span> <span class="cls">GridSearchCV</span>(<span class="cls">KNeighborsClassifier</span>(), <span class="var">param_grid</span>, cv<span class="op">=</span><span class="num">5</span>)
+<span class="var">gs</span>.<span class="fn">fit</span>(<span class="var">X_train_s</span>, <span class="var">y_train</span>)
+<span class="fn">print</span>(<span class="str">"Best K:"</span>, <span class="var">gs</span>.best_params_)
+
+<span class="cm"># 4. Multi-label KNN (sklearn extension)</span>
+<span class="kw">from</span> <span class="cls">sklearn.multioutput</span> <span class="kw">import</span> <span class="cls">MultiOutputClassifier</span>
+<span class="var">ml_knn</span> <span class="op">=</span> <span class="cls">MultiOutputClassifier</span>(<span class="cls">KNeighborsClassifier</span>(n_neighbors<span class="op">=</span><span class="num">5</span>))
+<span class="var">ml_knn</span>.<span class="fn">fit</span>(<span class="var">X_train_s</span>, <span class="var">Y_multilabel</span>)  <span class="cm"># Y shape: (n_samples, n_labels)</span>
+
+<span class="cm"># 5. Predict and evaluate</span>
+<span class="var">y_pred</span> <span class="op">=</span> <span class="var">knn</span>.<span class="fn">predict</span>(<span class="var">X_test_s</span>)
+<span class="fn">print</span>(<span class="fn">classification_report</span>(<span class="var">y_test</span>, <span class="var">y_pred</span>))</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Naive Bayes ─── -->
+  <div class="card overflow-hidden mb-8">
+    <div class="px-6 py-4 flex items-center justify-between flex-wrap gap-3" style="border-bottom:1px solid #30363d;background:#161b22;">
+      <div>
+        <h3 class="grad-green" style="font-size:22px;">Naïve Bayes Classification</h3>
+        <p style="color:#8b949e;font-size:14px;margin-top:2px;">
+          A probabilistic classifier based on <strong style="color:#e6edf3;">Bayes' Theorem</strong>, assuming conditional independence between features given the class label.
+        </p>
+      </div>
+      <div class="flex gap-2 flex-wrap">
+        <span class="tag" style="background:rgba(88,166,255,.1);color:#58a6ff;">Binary</span>
+        <span class="tag" style="background:rgba(188,140,255,.1);color:#bc8cff;">Multi-Class</span>
+        <span class="tag" style="background:rgba(240,136,62,.1);color:#f0883e;">Text / NLP</span>
+      </div>
+    </div>
+    <div class="algo-grid">
+      <div class="p-6" style="border-right:1px solid #30363d;">
+        <h4 class="mb-4" style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Step-by-Step Logic</h4>
+        <div class="space-y-4">
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(63,185,80,.15);color:#3fb950;">1</div>
+            <div><strong style="font-size:15px;">Compute Prior Probabilities</strong><br/><span style="color:#8b949e;font-size:14px;">Calculate P(y = c) = frequency of class c in training data for each class.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(63,185,80,.15);color:#3fb950;">2</div>
+            <div><strong style="font-size:15px;">Estimate Likelihoods P(xᵢ | y)</strong><br/><span style="color:#8b949e;font-size:14px;">Gaussian NB: fit mean/variance per feature per class. Multinomial NB: count feature frequencies. Bernoulli NB: binary occurrence.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(63,185,80,.15);color:#3fb950;">3</div>
+            <div><strong style="font-size:15px;">Apply Bayes' Theorem</strong><br/><span style="color:#8b949e;font-size:14px;">Compute <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">P(y|X) ∝ P(y) × Π P(xᵢ|y)</code>. Uses log-probabilities for numerical stability.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(63,185,80,.15);color:#3fb950;">4</div>
+            <div><strong style="font-size:15px;">Assign the Argmax Class</strong><br/><span style="color:#8b949e;font-size:14px;">Predict the class with the highest posterior probability: <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">ŷ = argmax P(y|X)</code>.</span></div>
+          </div>
+          <div class="flex gap-3">
+            <div class="step-badge" style="background:rgba(63,185,80,.15);color:#3fb950;">5</div>
+            <div><strong style="font-size:15px;">Handle Zero-Frequency with Laplace Smoothing</strong><br/><span style="color:#8b949e;font-size:14px;">Parameter <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">var_smoothing</code> (Gaussian) or <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">alpha</code> (Multinomial) prevents zero-probability issues.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-0">
+        <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#0d1117;">
+          <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+          <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+          <span style="font-size:12px;color:#8b949e;margin-left:8px;">naive_bayes.py</span>
+        </div>
+<pre style="border:none;border-radius:0;margin:0;"><span class="kw">from</span> <span class="cls">sklearn.naive_bayes</span> <span class="kw">import</span> <span class="cls">GaussianNB</span>, <span class="cls">MultinomialNB</span>, <span class="cls">BernoulliNB</span>
+<span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> <span class="fn">classification_report</span>
+
+<span class="cm"># ── Gaussian NB: continuous features (any # of classes) ──</span>
+<span class="var">gnb</span> <span class="op">=</span> <span class="cls">GaussianNB</span>(var_smoothing<span class="op">=</span><span class="num">1e-9</span>)
+<span class="var">gnb</span>.<span class="fn">fit</span>(<span class="var">X_train</span>, <span class="var">y_train</span>)
+<span class="var">y_pred</span> <span class="op">=</span> <span class="var">gnb</span>.<span class="fn">predict</span>(<span class="var">X_test</span>)
+
+<span class="cm"># ── Multinomial NB: text / count features ──</span>
+<span class="kw">from</span> <span class="cls">sklearn.feature_extraction.text</span> <span class="kw">import</span> <span class="cls">TfidfVectorizer</span>
+<span class="var">vectorizer</span> <span class="op">=</span> <span class="cls">TfidfVectorizer</span>()
+<span class="var">X_tfidf</span> <span class="op">=</span> <span class="var">vectorizer</span>.<span class="fn">fit_transform</span>(<span class="var">text_docs</span>)
+<span class="var">mnb</span> <span class="op">=</span> <span class="cls">MultinomialNB</span>(alpha<span class="op">=</span><span class="num">1.0</span>)  <span class="cm"># alpha = Laplace smoothing</span>
+<span class="var">mnb</span>.<span class="fn">fit</span>(<span class="var">X_tfidf</span>, <span class="var">y_train</span>)
+
+<span class="cm"># ── Bernoulli NB: binary features ──</span>
+<span class="var">bnb</span> <span class="op">=</span> <span class="cls">BernoulliNB</span>(alpha<span class="op">=</span><span class="num">1.0</span>)
+<span class="var">bnb</span>.<span class="fn">fit</span>(<span class="var">X_binary</span>, <span class="var">y_train</span>)
+
+<span class="cm"># ── Multi-class works natively (no extra config) ──</span>
+<span class="var">y_pred_gnb</span> <span class="op">=</span> <span class="var">gnb</span>.<span class="fn">predict</span>(<span class="var">X_test</span>)
+<span class="fn">print</span>(<span class="fn">classification_report</span>(<span class="var">y_test</span>, <span class="var">y_pred_gnb</span>))
+
+<span class="cm"># ── Get posteriors for ROC ──</span>
+<span class="var">proba</span> <span class="op">=</span> <span class="var">gnb</span>.<span class="fn">predict_proba</span>(<span class="var">X_test</span>)[:, <span class="num">1</span>]</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Algorithm Comparison Table -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3" style="border-bottom:1px solid #30363d;">
+      <h4 style="color:#8b949e;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Algorithm Comparison</h4>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Algorithm</th><th>Assumption</th><th>Complexity</th><th>Strength</th><th>Weakness</th>
+      </tr></thead>
+      <tbody>
+        <tr>
+          <td style="color:#58a6ff;font-weight:600;">Logistic Regression</td>
+          <td>Linear decision boundary</td>
+          <td>O(n·d) train</td>
+          <td>Fast, interpretable, probabilistic</td>
+          <td>Fails on non-linear problems</td>
+        </tr>
+        <tr>
+          <td style="color:#bc8cff;font-weight:600;">KNN</td>
+          <td>Similar points share labels</td>
+          <td>O(n·d) predict</td>
+          <td>Non-linear, no training phase</td>
+          <td>Slow at inference, scale-sensitive</td>
+        </tr>
+        <tr>
+          <td style="color:#3fb950;font-weight:600;">Naïve Bayes</td>
+          <td>Feature independence</td>
+          <td>O(n·d) train</td>
+          <td>Extremely fast, works with small data</td>
+          <td>Independence assumption often violated</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr class="divider"/>
+
+<!-- ═══════════════════════  06 SUMMARY  ═══════════════════════ -->
+<section id="summary" class="mb-16">
+  <p class="section-label mb-2">06</p>
+  <h2 class="mb-6">Putting It All Together</h2>
+
+  <!-- Full pipeline -->
+  <div class="card card-accent p-6 mb-6">
+    <h3 class="mb-4">Complete Classification Pipeline</h3>
+    <div class="card overflow-hidden">
+      <div class="px-5 py-3 flex items-center gap-2" style="border-bottom:1px solid #30363d;background:#161b22;">
+        <div class="w-3 h-3 rounded-full" style="background:#ff5f57;"></div>
+        <div class="w-3 h-3 rounded-full" style="background:#febc2e;"></div>
+        <div class="w-3 h-3 rounded-full" style="background:#28c840;"></div>
+        <span style="font-size:13px;color:#8b949e;margin-left:8px;">full_pipeline.py</span>
+      </div>
+<pre><span class="kw">from</span> <span class="cls">sklearn.datasets</span> <span class="kw">import</span> <span class="fn">load_breast_cancer</span>
+<span class="kw">from</span> <span class="cls">sklearn.model_selection</span> <span class="kw">import</span> <span class="fn">train_test_split</span>
+<span class="kw">from</span> <span class="cls">sklearn.preprocessing</span> <span class="kw">import</span> <span class="cls">StandardScaler</span>
+<span class="kw">from</span> <span class="cls">sklearn.linear_model</span> <span class="kw">import</span> <span class="cls">LogisticRegression</span>
+<span class="kw">from</span> <span class="cls">sklearn.metrics</span> <span class="kw">import</span> (
+    <span class="fn">classification_report</span>, <span class="fn">confusion_matrix</span>,
+    <span class="fn">roc_auc_score</span>, <span class="fn">roc_curve</span>
+)
+<span class="kw">import</span> <span class="cls">matplotlib.pyplot</span> <span class="kw">as</span> plt
+
+<span class="cm"># ── 1. Load data ──</span>
+<span class="var">data</span> <span class="op">=</span> <span class="fn">load_breast_cancer</span>()
+<span class="var">X</span>, <span class="var">y</span> <span class="op">=</span> <span class="var">data</span>.data, <span class="var">data</span>.target
+
+<span class="cm"># ── 2. Split ──</span>
+<span class="var">X_tr</span>, <span class="var">X_te</span>, <span class="var">y_tr</span>, <span class="var">y_te</span> <span class="op">=</span> <span class="fn">train_test_split</span>(
+    <span class="var">X</span>, <span class="var">y</span>, test_size<span class="op">=</span><span class="num">0.2</span>, stratify<span class="op">=</span><span class="var">y</span>, random_state<span class="op">=</span><span class="num">42</span>
+)
+
+<span class="cm"># ── 3. Preprocess ──</span>
+<span class="var">sc</span> <span class="op">=</span> <span class="cls">StandardScaler</span>()
+<span class="var">X_tr</span> <span class="op">=</span> <span class="var">sc</span>.<span class="fn">fit_transform</span>(<span class="var">X_tr</span>)
+<span class="var">X_te</span> <span class="op">=</span> <span class="var">sc</span>.<span class="fn">transform</span>(<span class="var">X_te</span>)
+
+<span class="cm"># ── 4. Train ──</span>
+<span class="var">model</span> <span class="op">=</span> <span class="cls">LogisticRegression</span>(max_iter<span class="op">=</span><span class="num">500</span>)
+<span class="var">model</span>.<span class="fn">fit</span>(<span class="var">X_tr</span>, <span class="var">y_tr</span>)
+
+<span class="cm"># ── 5. Evaluate ──</span>
+<span class="var">y_pred</span>  <span class="op">=</span> <span class="var">model</span>.<span class="fn">predict</span>(<span class="var">X_te</span>)
+<span class="var">y_prob</span>  <span class="op">=</span> <span class="var">model</span>.<span class="fn">predict_proba</span>(<span class="var">X_te</span>)[:, <span class="num">1</span>]
+<span class="fn">print</span>(<span class="fn">classification_report</span>(<span class="var">y_te</span>, <span class="var">y_pred</span>))
+<span class="fn">print</span>(<span class="str">"Confusion Matrix:\n"</span>, <span class="fn">confusion_matrix</span>(<span class="var">y_te</span>, <span class="var">y_pred</span>))
+<span class="fn">print</span>(<span class="str">"AUC:"</span>, <span class="fn">roc_auc_score</span>(<span class="var">y_te</span>, <span class="var">y_prob</span>))
+
+<span class="cm"># ── 6. Plot ROC ──</span>
+<span class="var">fpr</span>, <span class="var">tpr</span>, _ <span class="op">=</span> <span class="fn">roc_curve</span>(<span class="var">y_te</span>, <span class="var">y_prob</span>)
+plt.<span class="fn">plot</span>(<span class="var">fpr</span>, <span class="var">tpr</span>); plt.<span class="fn">show</span>()</pre>
+    </div>
+  </div>
+
+  <!-- Key Takeaways -->
+  <h3 class="mb-4">Key Takeaways</h3>
+  <div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));">
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">📐</span>
+      <div>
+        <h4 style="color:#58a6ff;font-size:15px;" class="mb-1">Always Scale Features</h4>
+        <p style="color:#8b949e;font-size:14px;">KNN and Logistic Regression are sensitive to feature magnitude. Always apply StandardScaler or MinMaxScaler before training.</p>
+      </div>
+    </div>
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">⚖️</span>
+      <div>
+        <h4 style="color:#3fb950;font-size:15px;" class="mb-1">Choose Metrics Wisely</h4>
+        <p style="color:#8b949e;font-size:14px;">Use F1 Score and AUC for imbalanced data. Accuracy alone is misleading when class distribution is skewed.</p>
+      </div>
+    </div>
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">📈</span>
+      <div>
+        <h4 style="color:#bc8cff;font-size:15px;" class="mb-1">ROC AUC is Threshold-Free</h4>
+        <p style="color:#8b949e;font-size:14px;">AUC evaluates ranking quality at all thresholds. AUC ≥ 0.9 is production-ready for most binary classifiers.</p>
+      </div>
+    </div>
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">🔤</span>
+      <div>
+        <h4 style="color:#f0883e;font-size:15px;" class="mb-1">Naïve Bayes for Text</h4>
+        <p style="color:#8b949e;font-size:14px;">MultinomialNB with TF-IDF is a strong baseline for document classification tasks. Fast and interpretable.</p>
+      </div>
+    </div>
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">🔍</span>
+      <div>
+        <h4 style="color:#d29922;font-size:15px;" class="mb-1">Stratify Your Splits</h4>
+        <p style="color:#8b949e;font-size:14px;">Always use <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">stratify=y</code> in train_test_split to preserve class proportions in imbalanced datasets.</p>
+      </div>
+    </div>
+    <div class="card p-4 flex gap-3">
+      <span style="font-size:20px;flex-shrink:0;">🏷️</span>
+      <div>
+        <h4 style="color:#ff7b72;font-size:15px;" class="mb-1">Multi-Label Needs Wrappers</h4>
+        <p style="color:#8b949e;font-size:14px;">Use <code style="background:#0d1117;padding:1px 5px;border-radius:3px;">MultiOutputClassifier</code> to wrap binary/multi-class models for multi-label tasks in scikit-learn.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ═══════════════════════  FOOTER  ═══════════════════════ -->
+<footer style="background:#161b22;border-top:1px solid #21262d;margin-top:24px;">
+  <div class="max-w-5xl mx-auto px-6 py-8 flex flex-wrap justify-between items-center gap-4">
+    <div>
+      <p style="color:#e6edf3;font-weight:600;">Classification — ML Reference Guide</p>
+      <p style="color:#8b949e;font-size:14px;">Built for learners and practitioners. scikit-learn compatible.</p>
+    </div>
+    <div class="flex gap-3 flex-wrap">
+      <span class="tag" style="background:#21262d;color:#8b949e;">scikit-learn 1.x</span>
+      <span class="tag" style="background:#21262d;color:#8b949e;">Python 3.9+</span>
+      <span class="tag" style="background:#21262d;color:#8b949e;">Professional ML Reference</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

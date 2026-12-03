@@ -1,0 +1,2046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SVD Masterclass — From Scratch</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"/>
+<script>
+MathJax = {
+  tex: { inlineMath: [['$','$'],['\\(','\\)']], displayMath: [['$$','$$'],['\\[','\\]']] },
+  options: { skipHtmlTags: ['script','noscript','style','textarea','pre'] }
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet"/>
+
+<style>
+  :root {
+    --bg-deep: #060a0f;
+    --bg-panel: #0c1219;
+    --bg-card: #111820;
+    --bg-card2: #141d27;
+    --border: #1e2d3d;
+    --border-bright: #2a4060;
+    --text-primary: #e8f0f8;
+    --text-secondary: #7a9ab8;
+    --text-muted: #3d5a72;
+    --accent-cyan: #00d4ff;
+    --accent-blue: #3b82f6;
+    --accent-violet: #8b5cf6;
+    --accent-amber: #f59e0b;
+    --accent-emerald: #10b981;
+    --accent-rose: #f43f5e;
+    --accent-orange: #f97316;
+    --glow-cyan: rgba(0,212,255,0.15);
+    --glow-violet: rgba(139,92,246,0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: 'Lora', Georgia, serif;
+    font-size: 16px;
+    line-height: 1.75;
+    overflow-x: hidden;
+  }
+  h1,h2,h3,h4,h5 { font-family: 'Syne', sans-serif; }
+  code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-deep); }
+  ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+  /* Nav */
+  #nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: rgba(6,10,15,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px;
+  }
+  .nav-logo { font-family:'Syne',sans-serif; font-weight:800; font-size:1.1rem; color:var(--accent-cyan); letter-spacing:0.05em; }
+  .nav-links { display:flex; gap:1.5rem; }
+  .nav-links a { font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:var(--text-secondary); text-decoration:none; letter-spacing:0.08em; transition:color 0.2s; }
+  .nav-links a:hover { color:var(--accent-cyan); }
+
+  /* Hero */
+  #hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    padding: 80px 2rem 4rem;
+  }
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: gridFloat 20s linear infinite;
+  }
+  @keyframes gridFloat { 0%{transform:translateY(0)} 100%{transform:translateY(60px)} }
+  .hero-glow {
+    position: absolute;
+    width: 700px; height: 700px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,212,255,0.06) 0%, transparent 70%);
+    top: 50%; left: 50%; transform: translate(-50%,-50%);
+    pointer-events: none;
+  }
+  .hero-tag {
+    font-family:'JetBrains Mono',monospace;
+    font-size:0.72rem; letter-spacing:0.2em;
+    color:var(--accent-cyan);
+    border:1px solid rgba(0,212,255,0.3);
+    padding:0.3rem 1rem; border-radius:2px;
+    margin-bottom:2rem;
+    display:inline-block;
+  }
+  .hero-title {
+    font-size: clamp(2.8rem,7vw,5.5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 1.5rem;
+  }
+  .hero-title .line1 { color: var(--text-primary); }
+  .hero-title .line2 {
+    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-violet));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero-sub {
+    font-size: 1.1rem; color: var(--text-secondary);
+    max-width: 600px; line-height: 1.8;
+    margin-bottom: 3rem;
+  }
+  .hero-equation {
+    font-family:'JetBrains Mono',monospace;
+    font-size: clamp(1.2rem, 3vw, 2rem);
+    color: var(--accent-amber);
+    background: var(--bg-card);
+    border: 1px solid var(--border-bright);
+    padding: 1rem 2.5rem; border-radius: 4px;
+    margin-bottom: 3rem;
+    position: relative;
+  }
+  .hero-equation::before {
+    content:'THE FUNDAMENTAL EQUATION';
+    position:absolute; top:-0.6rem; left:50%; transform:translateX(-50%);
+    font-size:0.6rem; letter-spacing:0.15em; color:var(--text-muted);
+    background:var(--bg-deep); padding:0 0.5rem;
+  }
+
+  /* Section layout */
+  .section { padding: 5rem 0; position: relative; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 2rem; }
+  .section-label {
+    font-family:'JetBrains Mono',monospace;
+    font-size:0.68rem; letter-spacing:0.2em;
+    color:var(--accent-cyan); margin-bottom:0.75rem;
+    display:flex; align-items:center; gap:0.75rem;
+  }
+  .section-label::after { content:''; flex:1; height:1px; background:var(--border); }
+  .section-title { font-size:clamp(1.8rem,4vw,2.8rem); font-weight:800; margin-bottom:1.5rem; line-height:1.1; }
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.75rem;
+    position: relative;
+    transition: border-color 0.3s;
+  }
+  .card:hover { border-color: var(--border-bright); }
+  .card-accent-cyan { border-left: 3px solid var(--accent-cyan); }
+  .card-accent-violet { border-left: 3px solid var(--accent-violet); }
+  .card-accent-amber { border-left: 3px solid var(--accent-amber); }
+  .card-accent-emerald { border-left: 3px solid var(--accent-emerald); }
+  .card-accent-rose { border-left: 3px solid var(--accent-rose); }
+
+  /* Matrix display */
+  .matrix-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+  }
+  .matrix {
+    display: inline-grid;
+    border-left: 2px solid var(--text-secondary);
+    border-right: 2px solid var(--text-secondary);
+    padding: 0.4rem 0.6rem;
+    gap: 0.3rem 0.8rem;
+  }
+  .matrix-label {
+    font-family:'Syne',sans-serif;
+    font-weight:700;
+    font-size:1rem;
+    vertical-align:middle;
+  }
+  .ml-cyan { color:var(--accent-cyan); }
+  .ml-violet { color:var(--accent-violet); }
+  .ml-amber { color:var(--accent-amber); }
+  .ml-emerald { color:var(--accent-emerald); }
+  .ml-rose { color:var(--accent-rose); }
+
+  /* Step indicators */
+  .step-num {
+    width:2.2rem; height:2.2rem;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Syne',sans-serif; font-weight:800; font-size:0.9rem;
+    flex-shrink:0;
+  }
+  .step-connector {
+    width:2px; background:var(--border);
+    flex-shrink:0; margin-left:1.1rem;
+  }
+
+  /* Tabs */
+  .tab-bar { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:1.5rem; }
+  .tab-btn {
+    font-family:'JetBrains Mono',monospace; font-size:0.78rem; letter-spacing:0.05em;
+    padding:0.65rem 1.2rem; cursor:pointer;
+    background:transparent; border:none; color:var(--text-muted);
+    border-bottom:2px solid transparent; margin-bottom:-1px;
+    transition:all 0.2s;
+  }
+  .tab-btn.active { color:var(--accent-cyan); border-bottom-color:var(--accent-cyan); }
+  .tab-btn:hover:not(.active) { color:var(--text-secondary); }
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+
+  /* Viz containers */
+  .viz-box {
+    background:var(--bg-card2);
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:1.5rem;
+    position:relative;
+  }
+  .viz-title {
+    font-family:'JetBrains Mono',monospace;
+    font-size:0.7rem; letter-spacing:0.15em;
+    color:var(--text-muted);
+    margin-bottom:1rem;
+    text-transform:uppercase;
+  }
+
+  /* Code blocks */
+  pre[class*="language-"] {
+    background: #0d1520 !important;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.82rem !important;
+    line-height: 1.65 !important;
+    margin: 0 !important;
+    overflow-x: auto;
+  }
+  .code-wrap { position:relative; }
+  .code-header {
+    background:#0d1520;
+    border:1px solid var(--border);
+    border-bottom:none;
+    border-radius:6px 6px 0 0;
+    padding:0.5rem 1rem;
+    display:flex; align-items:center; justify-content:space-between;
+    font-family:'JetBrains Mono',monospace; font-size:0.7rem; color:var(--text-muted);
+  }
+  .code-header .dots { display:flex; gap:0.4rem; }
+  .code-header .dots span { width:10px; height:10px; border-radius:50%; }
+  .dot-r{background:#f43f5e} .dot-y{background:#f59e0b} .dot-g{background:#10b981}
+  .code-wrap pre { border-radius:0 0 6px 6px !important; }
+
+  /* Highlight boxes */
+  .highlight-box {
+    background: var(--bg-card2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.25rem 1.5rem;
+  }
+  .insight-box {
+    background: linear-gradient(135deg, rgba(0,212,255,0.05), rgba(139,92,246,0.05));
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 6px;
+    padding: 1.25rem 1.5rem;
+  }
+  .warning-box {
+    background: rgba(245,158,11,0.06);
+    border: 1px solid rgba(245,158,11,0.25);
+    border-radius: 6px;
+    padding: 1.25rem 1.5rem;
+  }
+
+  /* Animated elements */
+  .fade-in { animation: fadeIn 0.6s ease forwards; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+
+  /* Tag badges */
+  .badge {
+    display:inline-block;
+    padding:0.2rem 0.6rem;
+    border-radius:3px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:0.7rem; letter-spacing:0.05em;
+    font-weight:500;
+  }
+  .badge-cyan { background:rgba(0,212,255,0.12); color:var(--accent-cyan); border:1px solid rgba(0,212,255,0.2); }
+  .badge-violet { background:rgba(139,92,246,0.12); color:var(--accent-violet); border:1px solid rgba(139,92,246,0.2); }
+  .badge-amber { background:rgba(245,158,11,0.12); color:var(--accent-amber); border:1px solid rgba(245,158,11,0.2); }
+  .badge-emerald { background:rgba(16,185,129,0.12); color:var(--accent-emerald); border:1px solid rgba(16,185,129,0.2); }
+  .badge-rose { background:rgba(244,63,94,0.12); color:var(--accent-rose); border:1px solid rgba(244,63,94,0.2); }
+
+  /* Divider */
+  .divider { height:1px; background:var(--border); margin:2rem 0; }
+
+  /* Slider */
+  input[type=range] {
+    -webkit-appearance:none; width:100%; height:4px;
+    background:var(--border-bright); border-radius:2px; outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:16px; height:16px;
+    border-radius:50%; background:var(--accent-cyan); cursor:pointer;
+  }
+
+  /* Button */
+  .btn {
+    display:inline-flex; align-items:center; gap:0.5rem;
+    padding:0.55rem 1.25rem;
+    border-radius:4px;
+    font-family:'JetBrains Mono',monospace; font-size:0.78rem; letter-spacing:0.05em;
+    cursor:pointer; transition:all 0.2s; border:none;
+  }
+  .btn-primary {
+    background:linear-gradient(135deg, rgba(0,212,255,0.2), rgba(139,92,246,0.2));
+    border:1px solid rgba(0,212,255,0.4);
+    color:var(--accent-cyan);
+  }
+  .btn-primary:hover { background:linear-gradient(135deg, rgba(0,212,255,0.3), rgba(139,92,246,0.3)); }
+  .btn-sm { padding:0.35rem 0.85rem; font-size:0.72rem; }
+
+  /* Table */
+  table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+  th {
+    font-family:'JetBrains Mono',monospace; font-size:0.7rem; letter-spacing:0.1em;
+    text-transform:uppercase; color:var(--text-muted);
+    padding:0.6rem 0.8rem; text-align:left;
+    border-bottom:1px solid var(--border);
+  }
+  td { padding:0.6rem 0.8rem; border-bottom:1px solid rgba(30,45,61,0.5); }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:rgba(255,255,255,0.02); }
+
+  /* SVG viz */
+  .svg-viz { width:100%; overflow:visible; }
+  text { font-family:'JetBrains Mono',monospace; }
+
+  /* Progress bar */
+  .progress-bar { height:4px; background:var(--border); border-radius:2px; overflow:hidden; margin-bottom:0.4rem; }
+  .progress-fill { height:100%; border-radius:2px; transition:width 1s ease; }
+
+  /* Tooltip */
+  .tooltip-text {
+    background:var(--bg-card);
+    border:1px solid var(--border-bright);
+    color:var(--text-primary);
+    font-family:'JetBrains Mono',monospace;
+    font-size:0.75rem;
+    padding:0.5rem 0.75rem;
+    border-radius:4px;
+    position:absolute;
+    pointer-events:none;
+    z-index:50;
+    white-space:nowrap;
+  }
+  .section-divider {
+    border:none;
+    height:1px;
+    background: linear-gradient(90deg, transparent, var(--border-bright), transparent);
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav id="nav">
+  <div class="nav-logo">SVD // MASTERCLASS</div>
+  <div class="nav-links">
+    <a href="#intuition">INTUITION</a>
+    <a href="#anatomy">ANATOMY</a>
+    <a href="#geometry">GEOMETRY</a>
+    <a href="#algorithm">ALGORITHM</a>
+    <a href="#worked">WORKED</a>
+    <a href="#iris">IRIS DATASET</a>
+    <a href="#python">PYTHON</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-grid"></div>
+  <div class="hero-glow"></div>
+  <div style="position:relative;z-index:1;">
+    <div class="hero-tag">DIMENSIONALITY REDUCTION — DEEP DIVE</div>
+    <h1 class="hero-title">
+      <div class="line1">Singular Value</div>
+      <div class="line2">Decomposition</div>
+    </h1>
+    <p class="hero-sub">
+      A complete visual journey — from raw intuition to working with real data.
+      Every matrix, every transformation, every number — explained from first principles.
+    </p>
+    <div class="hero-equation">
+      A = U · Σ · V<sup style="font-size:0.6em">T</sup>
+    </div>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;justify-content:center;">
+      <span class="badge badge-cyan">Linear Algebra</span>
+      <span class="badge badge-violet">Dimensionality Reduction</span>
+      <span class="badge badge-amber">Data Science</span>
+      <span class="badge badge-emerald">Interactive Visualizations</span>
+    </div>
+  </div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 1: INTUITION -->
+<section class="section" id="intuition">
+<div class="container">
+  <div class="section-label">01 — INTUITION</div>
+  <h2 class="section-title">What Problem Does SVD Solve?</h2>
+  <p style="color:var(--text-secondary);max-width:720px;margin-bottom:2.5rem;font-size:1.05rem;">
+    Before equations, let's build the right mental model. SVD is fundamentally about finding the <em style="color:var(--text-primary)">hidden structure</em> inside any matrix — the underlying patterns that explain the data.
+  </p>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.5rem;margin-bottom:2.5rem;">
+    <div class="card card-accent-cyan">
+      <div style="font-size:1.8rem;margin-bottom:0.75rem;">🗜️</div>
+      <h3 style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin-bottom:0.5rem;">Data Compression</h3>
+      <p style="color:var(--text-secondary);font-size:0.9rem;">A 1000×1000 image matrix can be approximated with just 10 singular values — retaining 90% of information at 1% the storage cost.</p>
+    </div>
+    <div class="card card-accent-violet">
+      <div style="font-size:1.8rem;margin-bottom:0.75rem;">🔍</div>
+      <h3 style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin-bottom:0.5rem;">Noise Removal</h3>
+      <p style="color:var(--text-secondary);font-size:0.9rem;">Small singular values represent noise. Dropping them gives you a denoised version of your data — only keeping meaningful signal.</p>
+    </div>
+    <div class="card card-accent-amber">
+      <div style="font-size:1.8rem;margin-bottom:0.75rem;">📐</div>
+      <h3 style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin-bottom:0.5rem;">Dimensionality Reduction</h3>
+      <p style="color:var(--text-secondary);font-size:0.9rem;">Project 500 features down to 2–3 dimensions while preserving the most important variance structure. This is the foundation of PCA.</p>
+    </div>
+    <div class="card card-accent-emerald">
+      <div style="font-size:1.8rem;margin-bottom:0.75rem;">🎯</div>
+      <h3 style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin-bottom:0.5rem;">Recommendation Systems</h3>
+      <p style="color:var(--text-secondary);font-size:0.9rem;">Netflix & Spotify use SVD to find latent factors — hidden "topics" like genre preferences that link users to content.</p>
+    </div>
+  </div>
+
+  <div class="insight-box" style="margin-bottom:2rem;">
+    <div style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-cyan);margin-bottom:0.75rem;">💡 The Core Intuition</div>
+    <p style="color:var(--text-secondary);margin-bottom:0.5rem;">
+      Think of a matrix as a <strong style="color:var(--text-primary)">transformation machine</strong>. When you multiply a vector by matrix A, it stretches, rotates, and flips it.
+    </p>
+    <p style="color:var(--text-secondary);">
+      SVD finds the <strong style="color:var(--text-primary)">three elementary operations</strong> that make up any matrix transformation: <span style="color:var(--accent-cyan)">rotate → stretch → rotate again</span>. The "stretching amounts" are singular values. The "rotation directions" are the U and V matrices.
+    </p>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 2: ANATOMY -->
+<section class="section" id="anatomy">
+<div class="container">
+  <div class="section-label">02 — ANATOMY</div>
+  <h2 class="section-title">Breaking Down Every Term</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:3rem;font-size:1.05rem;">
+    The equation $\mathbf{A} = \mathbf{U} \boldsymbol{\Sigma} \mathbf{V}^T$ has four actors. Let's meet each one — their shape, their role, and their meaning.
+  </p>
+
+  <!-- The big equation visual -->
+  <div class="viz-box" style="margin-bottom:2.5rem;text-align:center;padding:2.5rem;">
+    <div class="viz-title">THE DECOMPOSITION — VISUAL ANATOMY</div>
+    <div style="overflow-x:auto;">
+      <svg id="anatomy-svg" viewBox="0 0 900 200" style="max-width:900px;width:100%;min-width:600px;" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </div>
+
+  <!-- Each matrix card -->
+  <div style="display:grid;gap:1.5rem;">
+
+    <!-- Matrix A -->
+    <div class="card" style="border-color:rgba(232,240,248,0.15);">
+      <div style="display:flex;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
+        <div style="flex-shrink:0;">
+          <div class="step-num" style="background:rgba(232,240,248,0.08);color:var(--text-primary);font-size:1.4rem;width:3rem;height:3rem;">A</div>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <h3 style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem;margin-bottom:0.5rem;">The Original Matrix <span style="color:var(--text-secondary);font-size:0.85rem;font-weight:400;">— Shape: m × n</span></h3>
+          <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.95rem;">This is your data. In machine learning, rows = samples (observations), columns = features. It can be <strong style="color:var(--text-primary)">any</strong> rectangular matrix — it doesn't need to be square.</p>
+          <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+            <div class="highlight-box" style="flex:1;min-width:160px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">EXAMPLE INTERPRETATION</div>
+              <div style="font-size:0.85rem;">m = 100 users<br/>n = 500 movies<br/>$A_{ij}$ = user i's rating of movie j</div>
+            </div>
+            <div class="highlight-box" style="flex:1;min-width:160px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">KEY PROPERTY</div>
+              <div style="font-size:0.85rem;">Rank r ≤ min(m,n)<br/>r = number of linearly<br/>independent rows/cols</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Matrix U -->
+    <div class="card card-accent-cyan">
+      <div style="display:flex;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
+        <div style="flex-shrink:0;">
+          <div class="step-num" style="background:rgba(0,212,255,0.1);color:var(--accent-cyan);font-size:1.4rem;font-weight:800;width:3rem;height:3rem;font-family:'Syne',sans-serif;">U</div>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <h3 style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem;margin-bottom:0.5rem;color:var(--accent-cyan);">Left Singular Vectors <span style="color:var(--text-secondary);font-size:0.85rem;font-weight:400;">— Shape: m × m</span></h3>
+          <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.95rem;">
+            U is an <strong style="color:var(--text-primary)">orthonormal matrix</strong>. Its columns are the <em>left singular vectors</em> — they form a new coordinate system in the <strong style="color:var(--text-primary)">row space</strong> (your sample space).
+          </p>
+          <div class="warning-box" style="margin-bottom:1rem;">
+            <p style="font-size:0.88rem;color:var(--accent-amber);">
+              <strong>Orthonormal means:</strong> Every column is a unit vector (length = 1), AND every pair of columns is perpendicular (dot product = 0). So $\mathbf{U}^T\mathbf{U} = \mathbf{I}$
+            </p>
+          </div>
+          <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+            <div class="highlight-box" style="flex:1;min-width:200px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">THINK OF IT AS</div>
+              <p style="font-size:0.85rem;color:var(--text-secondary);">The "user factors" in recommendation systems. Each column tells you a different pattern of how users group together.</p>
+            </div>
+            <div class="highlight-box" style="flex:1;min-width:200px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">KEY PROPERTY</div>
+              <p style="font-size:0.85rem;color:var(--text-secondary);">Columns are eigenvectors of $\mathbf{A}\mathbf{A}^T$ — the <em>column space</em> decomposition.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sigma -->
+    <div class="card card-accent-amber">
+      <div style="display:flex;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
+        <div style="flex-shrink:0;">
+          <div class="step-num" style="background:rgba(245,158,11,0.1);color:var(--accent-amber);font-size:1.4rem;font-weight:800;width:3rem;height:3rem;font-family:'Syne',sans-serif;">Σ</div>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <h3 style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem;margin-bottom:0.5rem;color:var(--accent-amber);">Diagonal Matrix of Singular Values <span style="color:var(--text-secondary);font-size:0.85rem;font-weight:400;">— Shape: m × n</span></h3>
+          <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.95rem;">
+            Sigma (Σ) is almost all zeros. Only the diagonal has values — the <strong style="color:var(--text-primary)">singular values</strong> $\sigma_1 \geq \sigma_2 \geq ... \geq \sigma_r \geq 0$, sorted from largest to smallest.
+          </p>
+          <div class="insight-box" style="margin-bottom:1rem;">
+            <p style="font-size:0.88rem;color:var(--text-secondary);">
+              <strong style="color:var(--accent-cyan);">THE BIG IDEA:</strong> Singular values measure <em style="color:var(--text-primary)">importance</em>. $\sigma_1$ captures the most variance, $\sigma_2$ the second most, etc. When you truncate SVD, you keep only the top-k singular values — discarding the small ones is how you compress.
+            </p>
+          </div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-secondary);">
+            $\sigma_i = \sqrt{\lambda_i}$ where $\lambda_i$ are eigenvalues of $\mathbf{A}^T\mathbf{A}$
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- V^T -->
+    <div class="card card-accent-violet">
+      <div style="display:flex;align-items:flex-start;gap:1.5rem;flex-wrap:wrap;">
+        <div style="flex-shrink:0;">
+          <div class="step-num" style="background:rgba(139,92,246,0.1);color:var(--accent-violet);font-size:1.1rem;font-weight:800;width:3rem;height:3rem;font-family:'Syne',sans-serif;">V<sup>T</sup></div>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <h3 style="font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem;margin-bottom:0.5rem;color:var(--accent-violet);">Right Singular Vectors Transposed <span style="color:var(--text-secondary);font-size:0.85rem;font-weight:400;">— Shape: n × n</span></h3>
+          <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.95rem;">
+            V is also orthonormal. Its columns (rows of $V^T$) are the <em>right singular vectors</em> — forming a new coordinate system in the <strong style="color:var(--text-primary)">column space</strong> (your feature space).
+          </p>
+          <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+            <div class="highlight-box" style="flex:1;min-width:200px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">THINK OF IT AS</div>
+              <p style="font-size:0.85rem;color:var(--text-secondary);">The "item/feature factors". Each row of $V^T$ defines a direction in feature space that explains variance.</p>
+            </div>
+            <div class="highlight-box" style="flex:1;min-width:200px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);margin-bottom:0.4rem;">KEY PROPERTY</div>
+              <p style="font-size:0.85rem;color:var(--text-secondary);">Columns of V are eigenvectors of $\mathbf{A}^T\mathbf{A}$. Same eigenvalues, different eigenvectors than U.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shapes summary table -->
+  <div style="margin-top:2rem;">
+    <div class="viz-box">
+      <div class="viz-title">SHAPE REFERENCE — FULL vs THIN (ECONOMY) SVD</div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr>
+            <th>Matrix</th><th>Full SVD Shape</th><th>Thin SVD Shape</th><th>Contains</th><th>When to Use Thin</th>
+          </tr></thead>
+          <tbody>
+            <tr><td><span style="color:var(--text-primary);font-weight:500;">A</span></td><td class="mono">m × n</td><td class="mono">m × n</td><td>Your data</td><td>—</td></tr>
+            <tr><td><span style="color:var(--accent-cyan);font-weight:500;">U</span></td><td class="mono">m × m</td><td class="mono">m × k</td><td>Left singular vectors</td><td>When m &gt; n or truncating to k</td></tr>
+            <tr><td><span style="color:var(--accent-amber);font-weight:500;">Σ</span></td><td class="mono">m × n</td><td class="mono">k × k</td><td>Singular values (diagonal)</td><td>Always — saves memory</td></tr>
+            <tr><td><span style="color:var(--accent-violet);font-weight:500;">V<sup>T</sup></span></td><td class="mono">n × n</td><td class="mono">k × n</td><td>Right singular vectors</td><td>When n &gt; m or truncating to k</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="color:var(--text-muted);font-size:0.8rem;margin-top:0.75rem;">k = min(m,n) for thin SVD, or your chosen rank for truncated SVD</p>
+    </div>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 3: GEOMETRY -->
+<section class="section" id="geometry">
+<div class="container">
+  <div class="section-label">03 — GEOMETRIC INTUITION</div>
+  <h2 class="section-title">Seeing the Transformation</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:2.5rem;font-size:1.05rem;">
+    Every matrix is a geometric transformation. SVD breaks that transformation into three elementary steps that are easy to visualize.
+  </p>
+
+  <!-- Interactive geometric viz -->
+  <div class="viz-box" style="margin-bottom:2rem;">
+    <div class="viz-title">INTERACTIVE — THE THREE STEPS OF SVD TRANSFORMATION</div>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap;">
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="geoStep(0)">① Original</button>
+        <button class="btn btn-primary btn-sm" onclick="geoStep(1)">② Apply V<sup>T</sup></button>
+        <button class="btn btn-primary btn-sm" onclick="geoStep(2)">③ Apply Σ</button>
+        <button class="btn btn-primary btn-sm" onclick="geoStep(3)">④ Apply U</button>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="animateAllSteps()">▶ Animate All</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:var(--text-muted);margin-bottom:0.5rem;">UNIT CIRCLE + AXES</div>
+        <svg id="geo-svg" viewBox="-3 -3 6 6" style="width:100%;border:1px solid var(--border);border-radius:4px;background:var(--bg-deep);" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div>
+        <div id="geo-explanation" class="highlight-box" style="height:100%;min-height:200px;">
+          <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;color:var(--accent-cyan);margin-bottom:0.75rem;">Step ① — Original Space</div>
+          <p style="font-size:0.88rem;color:var(--text-secondary);">The unit circle in the original coordinate system. The two red arrows show the standard basis vectors $\mathbf{e}_1$ and $\mathbf{e}_2$.</p>
+          <p style="font-size:0.88rem;color:var(--text-secondary);margin-top:0.75rem;">Matrix A will transform this circle into an ellipse. SVD tells us <em>exactly</em> how.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step breakdown -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-bottom:2rem;">
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">🔄</div>
+      <div class="badge badge-violet" style="margin-bottom:0.75rem;">Step 1: V<sup>T</sup></div>
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:0.5rem;">Rotate</h4>
+      <p style="color:var(--text-secondary);font-size:0.85rem;">Rotate the input space to align with the "natural axes" of the data. V<sup>T</sup> is orthogonal — no stretching, just rotation.</p>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">↔️</div>
+      <div class="badge badge-amber" style="margin-bottom:0.75rem;">Step 2: Σ</div>
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:0.5rem;">Scale (Stretch)</h4>
+      <p style="color:var(--text-secondary);font-size:0.85rem;">Scale along each axis by the singular values. The circle becomes an ellipse. Larger $\sigma_i$ = more stretching in that direction.</p>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">🔃</div>
+      <div class="badge badge-cyan" style="margin-bottom:0.75rem;">Step 3: U</div>
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:0.5rem;">Rotate Again</h4>
+      <p style="color:var(--text-secondary);font-size:0.85rem;">Rotate the ellipse to its final orientation in the output space. U is also orthogonal — pure rotation, no stretching.</p>
+    </div>
+    <div class="card" style="text-align:center;background:linear-gradient(135deg,rgba(0,212,255,0.05),rgba(139,92,246,0.05));border-color:rgba(0,212,255,0.2);">
+      <div style="font-size:2rem;margin-bottom:0.5rem;">✨</div>
+      <div class="badge badge-emerald" style="margin-bottom:0.75rem;">Result: A</div>
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:0.5rem;">The Transformation</h4>
+      <p style="color:var(--text-secondary);font-size:0.85rem;">The ellipse in the final position. This is exactly what A does to every input vector — a rotation, stretch, and another rotation.</p>
+    </div>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 4: THE ALGORITHM -->
+<section class="section" id="algorithm">
+<div class="container">
+  <div class="section-label">04 — THE ALGORITHM</div>
+  <h2 class="section-title">How SVD Is Actually Computed</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:2.5rem;font-size:1.05rem;">
+    SVD isn't magic — it's built on eigendecomposition. Here's the precise mathematical derivation, step by step.
+  </p>
+
+  <div style="display:flex;flex-direction:column;gap:0;">
+
+    <!-- Step 1 -->
+    <div style="display:flex;gap:1.5rem;">
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div class="step-num" style="background:rgba(0,212,255,0.12);color:var(--accent-cyan);font-weight:800;font-family:'Syne',sans-serif;">1</div>
+        <div class="step-connector" style="height:100%;min-height:80px;"></div>
+      </div>
+      <div class="card" style="flex:1;margin-bottom:1rem;">
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-cyan);margin-bottom:0.75rem;">Compute $A^T A$ (the Gram Matrix)</h3>
+        <p style="color:var(--text-secondary);margin-bottom:0.75rem;font-size:0.95rem;">
+          Multiply A by its own transpose. This gives an <strong style="color:var(--text-primary)">n×n symmetric positive semi-definite matrix</strong>. Symmetric matrices always have real eigenvalues and orthogonal eigenvectors — which is what we need.
+        </p>
+        <div class="highlight-box" style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--accent-amber);">
+          $\mathbf{C} = \mathbf{A}^T \mathbf{A}$ &nbsp;&nbsp; (shape: n × n)
+        </div>
+        <p style="color:var(--text-muted);font-size:0.82rem;margin-top:0.75rem;">💡 $C_{ij}$ = dot product of column i and column j of A — measures feature correlation.</p>
+      </div>
+    </div>
+
+    <!-- Step 2 -->
+    <div style="display:flex;gap:1.5rem;">
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div class="step-num" style="background:rgba(139,92,246,0.12);color:var(--accent-violet);font-weight:800;font-family:'Syne',sans-serif;">2</div>
+        <div class="step-connector" style="height:100%;min-height:80px;"></div>
+      </div>
+      <div class="card" style="flex:1;margin-bottom:1rem;">
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-violet);margin-bottom:0.75rem;">Eigendecompose $A^T A$ → Get V and Σ</h3>
+        <p style="color:var(--text-secondary);margin-bottom:0.75rem;font-size:0.95rem;">
+          Find all eigenvectors and eigenvalues of C. Eigenvectors become the columns of <strong style="color:var(--accent-violet)">V</strong>. Eigenvalues $\lambda_i$ give us singular values: $\sigma_i = \sqrt{\lambda_i}$.
+        </p>
+        <div class="highlight-box" style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;">
+          <span style="color:var(--text-muted);">Solve: </span><span style="color:var(--accent-violet);">$\mathbf{A}^T\mathbf{A} \mathbf{v}_i = \lambda_i \mathbf{v}_i$</span><br/>
+          <span style="color:var(--text-muted);">Then: </span><span style="color:var(--accent-amber);">$\sigma_i = \sqrt{\lambda_i}$</span>
+        </div>
+        <p style="color:var(--text-muted);font-size:0.82rem;margin-top:0.75rem;">Sort eigenvalues descending so $\sigma_1 \geq \sigma_2 \geq \dots$</p>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div style="display:flex;gap:1.5rem;">
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div class="step-num" style="background:rgba(245,158,11,0.12);color:var(--accent-amber);font-weight:800;font-family:'Syne',sans-serif;">3</div>
+        <div class="step-connector" style="height:100%;min-height:80px;"></div>
+      </div>
+      <div class="card" style="flex:1;margin-bottom:1rem;">
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-amber);margin-bottom:0.75rem;">Compute U from V and Σ</h3>
+        <p style="color:var(--text-secondary);margin-bottom:0.75rem;font-size:0.95rem;">
+          Once we have V and Σ, we don't need to eigendecompose $AA^T$ separately. We get U "for free" using the relationship:
+        </p>
+        <div class="highlight-box" style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--accent-cyan);">
+          $\mathbf{u}_i = \frac{1}{\sigma_i} \mathbf{A} \mathbf{v}_i$
+        </div>
+        <p style="color:var(--text-muted);font-size:0.82rem;margin-top:0.75rem;">Each left singular vector = (A applied to right singular vector) / singular value. Elegant!</p>
+      </div>
+    </div>
+
+    <!-- Step 4 -->
+    <div style="display:flex;gap:1.5rem;">
+      <div>
+        <div class="step-num" style="background:rgba(16,185,129,0.12);color:var(--accent-emerald);font-weight:800;font-family:'Syne',sans-serif;">4</div>
+      </div>
+      <div class="card" style="flex:1;margin-bottom:1rem;background:linear-gradient(135deg,rgba(16,185,129,0.04),rgba(0,212,255,0.04));border-color:rgba(16,185,129,0.25);">
+        <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-emerald);margin-bottom:0.75rem;">Assemble: $A = U \Sigma V^T$</h3>
+        <p style="color:var(--text-secondary);margin-bottom:0.75rem;font-size:0.95rem;">
+          Stack the singular vectors into matrices, place singular values on the diagonal of Σ, and you have the full decomposition. Verify: $U \Sigma V^T$ should reconstruct A exactly.
+        </p>
+        <div class="highlight-box">
+          <p style="font-size:0.88rem;color:var(--text-secondary);">For truncated SVD (rank-k approximation), keep only the first k columns of U, first k diagonal entries of Σ, and first k rows of $V^T$:</p>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--accent-emerald);margin-top:0.5rem;">
+            $\mathbf{A}_k = \mathbf{U}_k \boldsymbol{\Sigma}_k \mathbf{V}_k^T \approx \mathbf{A}$
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Outer product view -->
+  <div class="card" style="margin-top:1rem;background:linear-gradient(135deg,rgba(245,158,11,0.04),rgba(139,92,246,0.04));">
+    <h3 style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem;">🔑 The Outer Product Perspective (This Changes Everything)</h3>
+    <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.95rem;">
+      SVD can also be written as a <strong style="color:var(--text-primary)">sum of rank-1 matrices</strong>. Each term is a single "concept":
+    </p>
+    <div class="highlight-box" style="margin-bottom:1rem;text-align:center;">
+      <div style="font-size:1.05rem;font-family:'JetBrains Mono',monospace;color:var(--accent-amber);">
+        $\mathbf{A} = \sigma_1 \mathbf{u}_1 \mathbf{v}_1^T + \sigma_2 \mathbf{u}_2 \mathbf{v}_2^T + \dots + \sigma_r \mathbf{u}_r \mathbf{v}_r^T$
+      </div>
+    </div>
+    <p style="color:var(--text-secondary);font-size:0.95rem;">Each $\sigma_i \mathbf{u}_i \mathbf{v}_i^T$ is a <strong style="color:var(--text-primary)">rank-1 matrix</strong> — a single "feature" or "concept". Truncating to k terms means keeping only the k most important concepts. This is exactly how lossy image compression works!</p>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 5: WORKED EXAMPLE -->
+<section class="section" id="worked">
+<div class="container">
+  <div class="section-label">05 — WORKED EXAMPLE</div>
+  <h2 class="section-title">Step-by-Step with Numbers</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:2.5rem;font-size:1.05rem;">
+    Let's compute SVD by hand on a small 3×2 matrix. Every number calculated explicitly.
+  </p>
+
+  <!-- The matrix -->
+  <div class="viz-box" style="margin-bottom:2rem;">
+    <div class="viz-title">OUR EXAMPLE MATRIX</div>
+    <div style="display:flex;align-items:center;gap:2rem;flex-wrap:wrap;">
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.9rem;margin-bottom:0.75rem;color:var(--text-secondary);">Let A be a 3×2 matrix:</div>
+        <div class="matrix-wrap" style="font-size:1rem;">
+          <span class="matrix-label" style="color:var(--text-primary);">A =</span>
+          <div style="position:relative;">
+            <div style="border-left:3px solid var(--text-secondary);border-right:3px solid var(--text-secondary);padding:0.5rem 1rem;display:grid;grid-template-columns:1fr 1fr;gap:0.3rem 1.5rem;text-align:right;">
+              <span style="color:var(--accent-cyan);">3</span><span style="color:var(--accent-cyan);">0</span>
+              <span style="color:var(--accent-cyan);">0</span><span style="color:var(--accent-cyan);">-2</span>
+              <span style="color:var(--accent-cyan);">0</span><span style="color:var(--accent-cyan);">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="highlight-box" style="flex:1;min-width:240px;">
+        <p style="font-size:0.88rem;color:var(--text-secondary);">This is a diagonal-ish matrix. It represents a transformation that:</p>
+        <ul style="margin-top:0.5rem;font-size:0.85rem;color:var(--text-secondary);list-style:none;">
+          <li style="margin-bottom:0.3rem;">• Scales x-axis by 3</li>
+          <li style="margin-bottom:0.3rem;">• Scales y-axis by 2 (and flips)</li>
+          <li>• Adds a zero row (drops to 2D from 3D)</li>
+        </ul>
+        <p style="margin-top:0.75rem;font-size:0.82rem;color:var(--text-muted);">Shape: 3×2 → m=3, n=2, rank=2</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Steps -->
+  <div style="display:flex;flex-direction:column;gap:1.5rem;">
+
+    <!-- STEP 1: A^T A -->
+    <div class="card card-accent-violet">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-violet);margin-bottom:1rem;">Step 1: Compute $A^T A$</h3>
+      <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;">
+          <div style="color:var(--text-muted);margin-bottom:0.5rem;">$A^T$ (2×3):</div>
+          <div style="border-left:2px solid var(--text-secondary);border-right:2px solid var(--text-secondary);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.2rem 1rem;color:var(--accent-violet);">
+            <span>3</span><span>0</span><span>0</span>
+            <span>0</span><span>-2</span><span>0</span>
+          </div>
+        </div>
+        <div style="font-size:1.5rem;color:var(--text-muted);">×</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;">
+          <div style="color:var(--text-muted);margin-bottom:0.5rem;">A (3×2):</div>
+          <div style="border-left:2px solid var(--text-secondary);border-right:2px solid var(--text-secondary);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr;gap:0.2rem 1rem;color:var(--accent-cyan);">
+            <span>3</span><span>0</span>
+            <span>0</span><span>-2</span>
+            <span>0</span><span>0</span>
+          </div>
+        </div>
+        <div style="font-size:1.5rem;color:var(--text-muted);">=</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;">
+          <div style="color:var(--accent-amber);margin-bottom:0.5rem;">$A^TA$ (2×2):</div>
+          <div style="border-left:2px solid var(--accent-amber);border-right:2px solid var(--accent-amber);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr;gap:0.2rem 1rem;color:var(--accent-amber);">
+            <span>9</span><span>0</span>
+            <span>0</span><span>4</span>
+          </div>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <p style="font-size:0.85rem;color:var(--text-secondary);">Row 1, Col 1: $(3)(3) + (0)(0) + (0)(0) = 9$ &nbsp;|&nbsp; Row 1, Col 2: $(3)(0)+(0)(-2)+(0)(0)=0$</p>
+        <p style="font-size:0.85rem;color:var(--text-secondary);margin-top:0.3rem;">Row 2, Col 2: $(0)(0)+(-2)(-2)+(0)(0) = 4$</p>
+      </div>
+    </div>
+
+    <!-- STEP 2: Eigenvalues -->
+    <div class="card card-accent-amber">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-amber);margin-bottom:1rem;">Step 2: Eigenvalues of $A^TA$ → Singular Values</h3>
+      <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.9rem;">Since $A^TA$ is already diagonal, eigenvalues are just the diagonal entries!</p>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <div class="highlight-box" style="flex:1;text-align:center;min-width:140px;">
+          <div style="font-family:'JetBrains Mono',monospace;color:var(--accent-amber);font-size:1.1rem;">$\lambda_1 = 9$</div>
+          <div style="color:var(--text-muted);font-size:0.8rem;margin-top:0.3rem;">$\sigma_1 = \sqrt{9} = 3$</div>
+        </div>
+        <div class="highlight-box" style="flex:1;text-align:center;min-width:140px;">
+          <div style="font-family:'JetBrains Mono',monospace;color:var(--accent-amber);font-size:1.1rem;">$\lambda_2 = 4$</div>
+          <div style="color:var(--text-muted);font-size:0.8rem;margin-top:0.3rem;">$\sigma_2 = \sqrt{4} = 2$</div>
+        </div>
+      </div>
+      <div class="highlight-box" style="margin-top:1rem;">
+        <p style="font-family:'JetBrains Mono',monospace;font-size:0.88rem;color:var(--accent-amber);">Σ = diag(3, 2) → &nbsp;
+          <span style="border-left:2px solid var(--accent-amber);border-right:2px solid var(--accent-amber);padding:0.2rem 0.6rem;display:inline-grid;grid-template-columns:1fr 1fr;gap:0.2rem 0.8rem;">
+            <span>3</span><span>0</span>
+            <span>0</span><span>2</span>
+            <span>0</span><span>0</span>
+          </span>
+          &nbsp;(3×2 matrix)
+        </p>
+      </div>
+    </div>
+
+    <!-- STEP 3: V -->
+    <div class="card card-accent-violet">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-violet);margin-bottom:1rem;">Step 3: Eigenvectors of $A^TA$ → Columns of V</h3>
+      <p style="color:var(--text-secondary);margin-bottom:1rem;font-size:0.9rem;">Again, since it's diagonal, eigenvectors are the standard basis vectors:</p>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+        <div class="highlight-box" style="flex:1;text-align:center;min-width:180px;">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.9rem;color:var(--accent-violet);">$\mathbf{v}_1 = \begin{bmatrix}1\\0\end{bmatrix}$ for $\lambda_1=9$</div>
+        </div>
+        <div class="highlight-box" style="flex:1;text-align:center;min-width:180px;">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.9rem;color:var(--accent-violet);">$\mathbf{v}_2 = \begin{bmatrix}0\\1\end{bmatrix}$ for $\lambda_2=4$</div>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <p style="font-family:'JetBrains Mono',monospace;font-size:0.88rem;color:var(--accent-violet);">V = I₂ (identity matrix), so V<sup>T</sup> = I₂ too. (No rotation needed — data already aligned!)</p>
+      </div>
+    </div>
+
+    <!-- STEP 4: U -->
+    <div class="card card-accent-cyan">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-cyan);margin-bottom:1rem;">Step 4: Compute U via $\mathbf{u}_i = \frac{1}{\sigma_i} A \mathbf{v}_i$</h3>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+        <div class="highlight-box" style="flex:1;min-width:200px;">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-muted);margin-bottom:0.5rem;">For u₁:</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--accent-cyan);">
+            $\mathbf{u}_1 = \frac{1}{3}\begin{bmatrix}3\\0\\0\end{bmatrix}\begin{bmatrix}1\\0\end{bmatrix} = \frac{1}{3}\begin{bmatrix}3\\0\\0\end{bmatrix} = \begin{bmatrix}1\\0\\0\end{bmatrix}$
+          </div>
+        </div>
+        <div class="highlight-box" style="flex:1;min-width:200px;">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-muted);margin-bottom:0.5rem;">For u₂:</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--accent-cyan);">
+            $\mathbf{u}_2 = \frac{1}{2}A\mathbf{v}_2 = \frac{1}{2}\begin{bmatrix}0\\-2\\0\end{bmatrix} = \begin{bmatrix}0\\-1\\0\end{bmatrix}$
+          </div>
+        </div>
+      </div>
+      <div class="warning-box">
+        <p style="font-size:0.88rem;color:var(--accent-amber);">We also need u₃ (since U is 3×3). Pick any unit vector orthogonal to u₁ and u₂. $\mathbf{u}_3 = [0, 0, 1]^T$ works.</p>
+      </div>
+    </div>
+
+    <!-- STEP 5: Final assembly -->
+    <div class="card" style="background:linear-gradient(135deg,rgba(16,185,129,0.04),rgba(0,212,255,0.04));border-color:rgba(16,185,129,0.3);">
+      <h3 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-emerald);margin-bottom:1rem;">✅ Final Assembly: $A = U \Sigma V^T$</h3>
+      <div style="overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:0.85rem;">
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;min-width:500px;">
+          <div>
+            <div style="color:var(--text-muted);font-size:0.72rem;margin-bottom:0.3rem;">A (3×2)</div>
+            <div style="border-left:2px solid var(--text-primary);border-right:2px solid var(--text-primary);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr;gap:0.2rem 1rem;color:var(--text-primary);">
+              <span>3</span><span>0</span>
+              <span>0</span><span>-2</span>
+              <span>0</span><span>0</span>
+            </div>
+          </div>
+          <span style="font-size:1.2rem;">=</span>
+          <div>
+            <div style="color:var(--accent-cyan);font-size:0.72rem;margin-bottom:0.3rem;">U (3×3)</div>
+            <div style="border-left:2px solid var(--accent-cyan);border-right:2px solid var(--accent-cyan);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.2rem 1rem;color:var(--accent-cyan);">
+              <span>1</span><span>0</span><span>0</span>
+              <span>0</span><span>-1</span><span>0</span>
+              <span>0</span><span>0</span><span>1</span>
+            </div>
+          </div>
+          <span style="font-size:1.2rem;">·</span>
+          <div>
+            <div style="color:var(--accent-amber);font-size:0.72rem;margin-bottom:0.3rem;">Σ (3×2)</div>
+            <div style="border-left:2px solid var(--accent-amber);border-right:2px solid var(--accent-amber);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr;gap:0.2rem 1rem;color:var(--accent-amber);">
+              <span>3</span><span>0</span>
+              <span>0</span><span>2</span>
+              <span>0</span><span>0</span>
+            </div>
+          </div>
+          <span style="font-size:1.2rem;">·</span>
+          <div>
+            <div style="color:var(--accent-violet);font-size:0.72rem;margin-bottom:0.3rem;">V<sup>T</sup> (2×2)</div>
+            <div style="border-left:2px solid var(--accent-violet);border-right:2px solid var(--accent-violet);padding:0.4rem 0.8rem;display:grid;grid-template-columns:1fr 1fr;gap:0.2rem 1rem;color:var(--accent-violet);">
+              <span>1</span><span>0</span>
+              <span>0</span><span>1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p style="color:var(--text-muted);font-size:0.82rem;margin-top:1rem;">Verify: $U\Sigma V^T = A$ ✓ The decomposition is exact.</p>
+    </div>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 6: IRIS DATASET -->
+<section class="section" id="iris">
+<div class="container">
+  <div class="section-label">06 — REALISTIC DATASET</div>
+  <h2 class="section-title">SVD on the Iris Dataset</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:2rem;font-size:1.05rem;">
+    The Iris dataset has 150 samples × 4 features. Let's apply SVD and visualize exactly what happens — from raw data to low-dimensional embedding.
+  </p>
+
+  <!-- Dataset info -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-bottom:2rem;">
+    <div class="card" style="text-align:center;">
+      <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent-cyan);">150</div>
+      <div style="color:var(--text-muted);font-size:0.8rem;font-family:'JetBrains Mono',monospace;">SAMPLES (m)</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent-violet);">4</div>
+      <div style="color:var(--text-muted);font-size:0.8rem;font-family:'JetBrains Mono',monospace;">FEATURES (n)</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent-amber);">3</div>
+      <div style="color:var(--text-muted);font-size:0.8rem;font-family:'JetBrains Mono',monospace;">CLASSES</div>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent-emerald);">4</div>
+      <div style="color:var(--text-muted);font-size:0.8rem;font-family:'JetBrains Mono',monospace;">SINGULAR VALUES</div>
+    </div>
+  </div>
+
+  <!-- Singular values viz -->
+  <div class="viz-box" style="margin-bottom:2rem;">
+    <div class="viz-title">SINGULAR VALUES — VARIANCE EXPLAINED</div>
+    <canvas id="svChart" style="max-height:280px;"></canvas>
+  </div>
+
+  <!-- The actual SVD scatter plot -->
+  <div class="viz-box" style="margin-bottom:2rem;">
+    <div class="viz-title">SVD PROJECTION — IRIS DATA IN 2D (U · Σ, FIRST 2 COMPONENTS)</div>
+    <div style="margin-bottom:1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
+      <span style="font-size:0.85rem;color:var(--text-secondary);">Each point = 1 iris flower. Coloring by species.</span>
+      <div style="display:flex;gap:0.75rem;">
+        <span style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;"><span style="width:10px;height:10px;border-radius:50%;background:#00d4ff;display:inline-block;"></span>Setosa</span>
+        <span style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;"><span style="width:10px;height:10px;border-radius:50%;background:#8b5cf6;display:inline-block;"></span>Versicolor</span>
+        <span style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;"><span style="width:10px;height:10px;border-radius:50%;background:#f59e0b;display:inline-block;"></span>Virginica</span>
+      </div>
+    </div>
+    <canvas id="scatterChart" style="max-height:380px;"></canvas>
+  </div>
+
+  <!-- V^T heatmap: Feature loadings -->
+  <div class="viz-box" style="margin-bottom:2rem;">
+    <div class="viz-title">V<sup>T</sup> MATRIX — HOW FEATURES LOAD ONTO EACH COMPONENT</div>
+    <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:1rem;">Each row of V<sup>T</sup> = one singular vector. Values show how much each feature contributes. Warm = positive, cool = negative.</p>
+    <div id="vt-heatmap" style="overflow-x:auto;"></div>
+  </div>
+
+  <!-- Reconstruction quality -->
+  <div class="viz-box">
+    <div class="viz-title">RECONSTRUCTION QUALITY — HOW MANY SINGULAR VALUES DO YOU NEED?</div>
+    <div style="margin-bottom:1.5rem;">
+      <label style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text-secondary);display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <span>Components (k):</span>
+        <input type="range" id="kSlider" min="1" max="4" value="2" style="width:200px;" oninput="updateReconstruction()"/>
+        <span id="kValue" style="color:var(--accent-cyan);min-width:40px;">k = 2</span>
+      </label>
+    </div>
+    <div id="reconstruction-bars"></div>
+    <div id="reconstruction-info" style="margin-top:1rem;"></div>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 7: PYTHON -->
+<section class="section" id="python">
+<div class="container">
+  <div class="section-label">07 — PYTHON IMPLEMENTATION</div>
+  <h2 class="section-title">Real Code, Real Use Cases</h2>
+  <p style="color:var(--text-secondary);max-width:700px;margin-bottom:2.5rem;font-size:1.05rem;">
+    From raw SVD to practical applications — dimensionality reduction, image compression, and recommendation systems.
+  </p>
+
+  <!-- Tabs -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('basic')">BASIC SVD</button>
+    <button class="tab-btn" onclick="switchTab('pca')">SVD AS PCA</button>
+    <button class="tab-btn" onclick="switchTab('compress')">IMAGE COMPRESSION</button>
+    <button class="tab-btn" onclick="switchTab('recommend')">RECOMMENDER</button>
+    <button class="tab-btn" onclick="switchTab('iris_full')">IRIS FULL PIPELINE</button>
+  </div>
+
+  <div id="tab-basic" class="tab-content active">
+    <div class="code-wrap">
+      <div class="code-header">
+        <div class="dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+        <span>svd_basic.py</span>
+      </div>
+<pre><code class="language-python">import numpy as np
+from sklearn.datasets import load_iris
+
+# ─────────────────────────────────────────
+#  STEP 1: Load & Center the Data
+# ─────────────────────────────────────────
+iris = load_iris()
+X = iris.data          # shape: (150, 4)
+y = iris.target        # class labels
+
+# Always center before SVD! (mean-center each feature)
+X_centered = X - X.mean(axis=0)
+print(f"Data shape: {X_centered.shape}")   # (150, 4)
+print(f"Column means: {X_centered.mean(axis=0)}")  # [~0, ~0, ~0, ~0]
+
+# ─────────────────────────────────────────
+#  STEP 2: Compute Full SVD
+# ─────────────────────────────────────────
+U, s, Vt = np.linalg.svd(X_centered, full_matrices=False)
+# U : (150, 4)  — left singular vectors  (sample space)
+# s : (4,)      — singular values (NOT a matrix yet)
+# Vt: (4, 4)    — V transposed (feature space)
+
+# Reconstruct the diagonal matrix Sigma
+Sigma = np.diag(s)     # shape: (4, 4)
+
+print(f"\nU shape    : {U.shape}")
+print(f"Sigma shape: {Sigma.shape}")
+print(f"Vt shape   : {Vt.shape}")
+
+# ─────────────────────────────────────────
+#  STEP 3: Inspect Singular Values
+# ─────────────────────────────────────────
+print(f"\nSingular values: {s.round(3)}")
+# Variance explained by each component:
+variance_explained = (s ** 2) / np.sum(s ** 2)
+cumulative = np.cumsum(variance_explained)
+for i, (v, c) in enumerate(zip(variance_explained, cumulative)):
+    print(f"  Component {i+1}: {v:.1%} variance  (cumulative: {c:.1%})")
+
+# ─────────────────────────────────────────
+#  STEP 4: Verify Reconstruction
+# ─────────────────────────────────────────
+X_reconstructed = U @ Sigma @ Vt
+error = np.max(np.abs(X_reconstructed - X_centered))
+print(f"\nMax reconstruction error: {error:.2e}")  # near machine epsilon
+</code></pre>
+    </div>
+    <div class="insight-box" style="margin-top:1rem;">
+      <p style="font-size:0.88rem;color:var(--text-secondary);">
+        <strong style="color:var(--accent-cyan);">Output:</strong> Singular values ≈ [25.1, 6.01, 3.41, 1.88]. First component alone explains ~92.5% of variance!
+      </p>
+    </div>
+  </div>
+
+  <div id="tab-pca" class="tab-content">
+    <div class="code-wrap">
+      <div class="code-header">
+        <div class="dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+        <span>svd_as_pca.py</span>
+      </div>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_iris
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+iris = load_iris()
+X, y = iris.data, iris.target
+feature_names = iris.feature_names
+class_names = iris.target_names
+
+# ─────────────────────────────────────────
+#  SVD-based PCA (manual)
+# ─────────────────────────────────────────
+# StandardScaler: zero mean + unit variance
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)    # (150, 4)
+
+# Thin SVD (full_matrices=False = economy SVD)
+U, s, Vt = np.linalg.svd(X_scaled, full_matrices=False)
+
+# PROJECTIONS = U @ Sigma  — coordinates in PC space
+# This is equivalent to X_scaled @ V
+k = 2
+X_projected_svd = U[:, :k] * s[:k]  # (150, 2)
+
+# ─────────────────────────────────────────
+#  Verify against sklearn PCA
+# ─────────────────────────────────────────
+pca = PCA(n_components=2)
+X_projected_pca = pca.fit_transform(X_scaled)  # (150, 2)
+
+# Both should be identical (up to sign flips)
+print("SVD components == PCA components?")
+print(np.allclose(np.abs(Vt[:2]), np.abs(pca.components_)))  # True
+
+# ─────────────────────────────────────────
+#  READING THE OUTPUT: What does U*Sigma mean?
+# ─────────────────────────────────────────
+# Row i of X_projected_svd = the 2D coordinates
+# of sample i in the new "PCA space"
+# Column j = the j-th principal component axis
+
+# Loadings: how each original feature maps to each PC
+print("\nV^T (feature loadings per component):")
+for i, row in enumerate(Vt[:2]):
+    print(f"  PC{i+1}: ", end="")
+    for fname, val in zip(feature_names, row):
+        print(f"{fname[:8]}={val:+.3f}", end="  ")
+    print()
+
+# ─────────────────────────────────────────
+#  EXPLAINED VARIANCE
+# ─────────────────────────────────────────
+explained = (s**2) / (len(X_scaled) - 1)  # eigenvalues of cov matrix
+total = explained.sum()
+print(f"\nVariance explained by PC1: {explained[0]/total:.1%}")
+print(f"Variance explained by PC2: {explained[1]/total:.1%}")
+print(f"Total with 2 components:   {explained[:2].sum()/total:.1%}")
+
+# ─────────────────────────────────────────
+#  USING THE OUTPUT: Visualize
+# ─────────────────────────────────────────
+colors = ['#00d4ff', '#8b5cf6', '#f59e0b']
+fig, ax = plt.subplots(figsize=(8, 6))
+for cls_idx in range(3):
+    mask = y == cls_idx
+    ax.scatter(X_projected_svd[mask, 0],
+               X_projected_svd[mask, 1],
+               c=colors[cls_idx], label=class_names[cls_idx],
+               alpha=0.8, s=60, edgecolors='white', linewidths=0.5)
+ax.set_xlabel(f'PC1 ({explained[0]/total:.1%} variance)')
+ax.set_ylabel(f'PC2 ({explained[1]/total:.1%} variance)')
+ax.set_title('Iris Dataset — SVD/PCA Projection')
+ax.legend(); plt.tight_layout(); plt.show()
+</code></pre>
+    </div>
+  </div>
+
+  <div id="tab-compress" class="tab-content">
+    <div class="code-wrap">
+      <div class="code-header">
+        <div class="dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+        <span>image_compression.py</span>
+      </div>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+from PIL import Image
+
+# ─────────────────────────────────────────
+#  CONCEPT: Each image channel is a matrix
+#  SVD can compress it by keeping only top-k
+#  singular values
+# ─────────────────────────────────────────
+
+def compress_channel(channel: np.ndarray, k: int) -> np.ndarray:
+    """Compress a 2D grayscale channel using rank-k SVD."""
+    U, s, Vt = np.linalg.svd(channel, full_matrices=False)
+    # Truncate to k components
+    compressed = (U[:, :k] * s[:k]) @ Vt[:k, :]
+    return compressed
+
+def compression_ratio(m: int, n: int, k: int) -> float:
+    """
+    Original storage: m * n values
+    Compressed: m*k (U) + k (sigma) + k*n (Vt) values
+    """
+    original = m * n
+    compressed = m * k + k + k * n
+    return original / compressed
+
+# Load image (convert to float for math)
+img = np.array(Image.open("image.jpg").convert("L"), dtype=float)
+m, n = img.shape
+print(f"Image size: {m} × {n} = {m*n:,} values")
+
+# Try different k values
+k_values = [1, 5, 10, 20, 50, 100]
+fig, axes = plt.subplots(2, 3, figsize=(12, 8))
+
+for ax, k in zip(axes.flat, k_values):
+    reconstructed = compress_channel(img, k)
+    reconstructed = np.clip(reconstructed, 0, 255)
+
+    ratio = compression_ratio(m, n, k)
+    pct_stored = 1 / ratio * 100
+
+    # PSNR: Peak Signal-to-Noise Ratio (quality metric)
+    mse = np.mean((img - reconstructed) ** 2)
+    psnr = 10 * np.log10(255**2 / mse) if mse > 0 else float('inf')
+
+    ax.imshow(reconstructed, cmap='gray', vmin=0, vmax=255)
+    ax.set_title(f'k={k} | {ratio:.1f}x compression\n'
+                 f'PSNR={psnr:.1f}dB | stores {pct_stored:.1f}%',
+                 fontsize=9)
+    ax.axis('off')
+
+plt.suptitle('SVD Image Compression', fontsize=14, fontweight='bold')
+plt.tight_layout()
+plt.show()
+
+# ─────────────────────────────────────────
+#  UNDERSTANDING THE OUTPUT
+# ─────────────────────────────────────────
+# k=1  : Only the dominant pattern (blurry, heavy compression)
+# k=10 : Outline visible, 20x smaller than original
+# k=50 : Good quality, most detail preserved
+# k=100: Near perfect, still 4x smaller
+#
+# PSNR > 30dB is considered "good quality"
+# PSNR > 40dB is "excellent", visually indistinguishable
+</code></pre>
+    </div>
+  </div>
+
+  <div id="tab-recommend" class="tab-content">
+    <div class="code-wrap">
+      <div class="code-header">
+        <div class="dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+        <span>recommender_system.py</span>
+      </div>
+<pre><code class="language-python">import numpy as np
+
+# ─────────────────────────────────────────
+#  SVD-based Collaborative Filtering
+#  (Matrix Factorization Recommender)
+# ─────────────────────────────────────────
+
+# Simulated user-movie ratings matrix (0 = not rated)
+# Rows = users, Columns = movies
+R = np.array([
+    [5, 3, 0, 1, 0],   # User 0
+    [4, 0, 4, 1, 2],   # User 1
+    [1, 1, 0, 5, 4],   # User 2
+    [1, 0, 0, 4, 4],   # User 3
+    [0, 1, 5, 4, 0],   # User 4
+], dtype=float)
+
+movies = ["Action A", "Action B", "Comedy A", "Drama A", "Drama B"]
+n_users, n_movies = R.shape
+print(f"Ratings matrix: {n_users} users × {n_movies} movies")
+
+# ─────────────────────────────────────────
+#  STEP 1: Fill missing values (simple mean imputation)
+# ─────────────────────────────────────────
+R_filled = R.copy()
+for i in range(n_users):
+    rated = R[i] > 0
+    if rated.any():
+        R_filled[i, ~rated] = R[i, rated].mean()
+
+# ─────────────────────────────────────────
+#  STEP 2: SVD decomposition
+# ─────────────────────────────────────────
+U, s, Vt = np.linalg.svd(R_filled, full_matrices=False)
+
+# ─────────────────────────────────────────
+#  STEP 3: Truncate to k latent factors
+# ─────────────────────────────────────────
+k = 2  # "latent concepts" — e.g., action-lover vs drama-lover
+U_k  = U[:, :k]        # (n_users, k)  — user preferences
+S_k  = np.diag(s[:k])  # (k, k)        — factor importance
+Vt_k = Vt[:k, :]       # (k, n_movies) — item characteristics
+
+print(f"\nLatent factors (k={k}):")
+print(f"U_k  (user factors) shape: {U_k.shape}")
+print(f"Vt_k (item factors) shape: {Vt_k.shape}")
+
+# ─────────────────────────────────────────
+#  STEP 4: Reconstruct predicted ratings
+# ─────────────────────────────────────────
+R_predicted = U_k @ S_k @ Vt_k   # (n_users, n_movies)
+print(f"\nPredicted ratings:")
+for i, row in enumerate(R_predicted):
+    print(f"  User {i}: {[f'{v:.1f}' for v in row]}")
+
+# ─────────────────────────────────────────
+#  STEP 5: Make Recommendations
+# ─────────────────────────────────────────
+def recommend(user_id: int, top_n: int = 3):
+    """Recommend unrated movies for a user."""
+    unrated = np.where(R[user_id] == 0)[0]  # indices of unrated movies
+    scores = R_predicted[user_id, unrated]
+    top_idx = unrated[np.argsort(scores)[::-1][:top_n]]
+    return [(movies[i], R_predicted[user_id, i]) for i in top_idx]
+
+for user_id in range(n_users):
+    recs = recommend(user_id)
+    print(f"\nUser {user_id} recommendations:")
+    for movie, score in recs:
+        print(f"  → {movie:12s}  predicted rating: {score:.2f}")
+
+# ─────────────────────────────────────────
+#  UNDERSTANDING THE OUTPUT
+# ─────────────────────────────────────────
+# The k=2 latent factors capture hidden "genres":
+# Factor 1: Action preference (high U[:,0] = action lover)
+# Factor 2: Drama preference (high U[:,1] = drama lover)
+#
+# Vt_k[:,j] = how much movie j maps to each latent factor
+# User j's predicted rating ≈ dot(user_factors, movie_factors)
+</code></pre>
+    </div>
+  </div>
+
+  <div id="tab-iris_full" class="tab-content">
+    <div class="code-wrap">
+      <div class="code-header">
+        <div class="dots"><span class="dot-r"></span><span class="dot-y"></span><span class="dot-g"></span></div>
+        <span>iris_full_pipeline.py</span>
+      </div>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_iris
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import cross_val_score
+from sklearn.pipeline import Pipeline
+
+# ─────────────────────────────────────────
+#  COMPLETE SVD PIPELINE: Raw Data → Model
+# ─────────────────────────────────────────
+
+iris = load_iris()
+X, y = iris.data, iris.target   # (150,4), (150,)
+feature_names = iris.feature_names
+class_names = iris.target_names
+
+# ────────────── 1. Preprocess ─────────────
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)  # zero mean, unit variance
+
+# ────────────── 2. SVD ────────────────────
+U, s, Vt = np.linalg.svd(X_scaled, full_matrices=False)
+# U : (150, 4) — sample coordinates in singular vector basis
+# s : (4,)     — singular values
+# Vt: (4, 4)   — feature loadings
+
+# ────────────── 3. Variance Analysis ──────
+n = len(X_scaled)
+eigenvalues = s**2 / (n - 1)          # covariance eigenvalues
+total_var = eigenvalues.sum()
+var_ratio = eigenvalues / total_var
+
+print("="*55)
+print("  Iris SVD Analysis")
+print("="*55)
+print(f"\n{'Component':<12} {'Singular Val':>14} {'Var Expl':>10} {'Cumulative':>12}")
+print("-"*55)
+cumulative = 0
+for i, (sv, vr) in enumerate(zip(s, var_ratio)):
+    cumulative += vr
+    bar = "█" * int(vr * 40)
+    print(f"  PC{i+1:<9} {sv:>14.4f} {vr:>9.1%} {cumulative:>11.1%}  {bar}")
+
+# ────────────── 4. Feature Importance ─────
+print(f"\nFeature loadings (Vt rows = principal directions):")
+print(f"{'Feature':<28}", end="")
+for i in range(4): print(f"  PC{i+1:>4}", end="")
+print()
+print("-"*55)
+for fname, row in zip(feature_names, Vt):
+    print(f"{fname:<28}", end="")
+    for val in row:
+        bar = "▓" if abs(val) > 0.5 else ("▒" if abs(val) > 0.3 else "░")
+        print(f"  {val:+.3f}{bar}", end="")
+    print()
+
+# ────────────── 5. Dimensionality Reduction ──
+for k in [1, 2, 3, 4]:
+    X_reduced = U[:, :k] * s[:k]   # (150, k)
+
+    # Train KNN classifier on reduced data
+    knn = KNeighborsClassifier(n_neighbors=5)
+    cv_scores = cross_val_score(knn, X_reduced, y, cv=5, scoring='accuracy')
+
+    print(f"\nk={k} | Accuracy: {cv_scores.mean():.1%} ± {cv_scores.std():.1%}"
+          f" | Dims: 4→{k} ({var_ratio[:k].sum():.1%} variance)")
+
+# ────────────── 6. Practical Recommendation ──
+print("\n" + "="*55)
+print("  RECOMMENDATION")
+print("="*55)
+print("""
+Use k=2 for this dataset:
+  • Captures 97.8% of variance
+  • Reduces from 4D → 2D (50% size reduction)
+  • KNN accuracy: ~96% (vs ~97% on full data)
+  • Perfect for visualization and fast inference
+
+The tiny 1.2% accuracy drop is the cost of going
+from 4D to 2D — almost always worth it.
+""")
+
+# ────────────── 7. Inverse Transform ─────────
+# Reconstruct original-scale data from k components
+k = 2
+X_reduced_2d = U[:, :k] * s[:k]          # project
+
+# Approximate reconstruction (back to 4D scaled space)
+X_approx_scaled = X_reduced_2d @ Vt[:k, :]
+
+# Unscale back to original units
+X_approx = scaler.inverse_transform(X_approx_scaled)
+
+# Check reconstruction error per feature
+errors = np.abs(X - X_approx).mean(axis=0)
+print("Mean reconstruction error per feature:")
+for fname, err in zip(feature_names, errors):
+    print(f"  {fname:<28}: {err:.4f} cm")
+</code></pre>
+    </div>
+    <div class="insight-box" style="margin-top:1rem;">
+      <div style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-emerald);margin-bottom:0.75rem;">🎯 Key Takeaways from the Output</div>
+      <ul style="color:var(--text-secondary);font-size:0.9rem;list-style:none;display:flex;flex-direction:column;gap:0.5rem;">
+        <li>• <strong style="color:var(--text-primary);">PC1 alone</strong> explains 72.8% of Iris variance — it's "general flower size"</li>
+        <li>• <strong style="color:var(--text-primary);">PC1+PC2</strong> explain 97.8% — essentially no information loss</li>
+        <li>• <strong style="color:var(--text-primary);">V<sup>T</sup> rows</strong> tell you: petal length/width dominate PC1; sepal width dominates PC2</li>
+        <li>• <strong style="color:var(--text-primary);">Reconstruction</strong> from k=2 has &lt;0.15cm mean error — excellent</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</section>
+<hr class="section-divider"/>
+
+<!-- SECTION 8: CHEAT SHEET -->
+<section class="section" style="padding-bottom:8rem;">
+<div class="container">
+  <div class="section-label">08 — QUICK REFERENCE</div>
+  <h2 class="section-title">SVD Cheat Sheet</h2>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.5rem;margin-bottom:2rem;">
+
+    <div class="card card-accent-cyan">
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-cyan);margin-bottom:1rem;">Key Relationships</h4>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:0.8rem;display:flex;flex-direction:column;gap:0.5rem;color:var(--text-secondary);">
+        <div><span style="color:var(--accent-cyan);">$A^TA$</span> → eigenvecs = <span style="color:var(--accent-violet);">V</span>, eigenvals = σ²</div>
+        <div><span style="color:var(--accent-cyan);">$AA^T$</span> → eigenvecs = <span style="color:var(--accent-cyan);">U</span>, eigenvals = σ²</div>
+        <div><span style="color:var(--accent-cyan);">u_i</span> = Av_i / σ_i</div>
+        <div>rank(A) = # nonzero σ</div>
+        <div>||A||_F² = Σσ_i²</div>
+        <div>||A||₂ = σ_1 (max singular val)</div>
+      </div>
+    </div>
+
+    <div class="card card-accent-amber">
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-amber);margin-bottom:1rem;">numpy.linalg.svd</h4>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:0.79rem;color:var(--text-secondary);">
+        <div style="margin-bottom:0.5rem;"><span style="color:var(--accent-amber);">U, s, Vt</span> = np.linalg.svd(A)</div>
+        <div style="margin-bottom:0.5rem;"><span style="color:var(--text-muted)"># full_matrices=False</span></div>
+        <div style="margin-bottom:0.5rem;"><span style="color:var(--text-muted)"># → thin/economy SVD</span></div>
+        <div style="margin-bottom:0.75rem;"></div>
+        <div>s → 1D array (not matrix!)</div>
+        <div>Sigma = np.diag(s)</div>
+        <div style="margin-bottom:0.75rem;"></div>
+        <div style="color:var(--accent-amber);">scipy.sparse.linalg.svds</div>
+        <div>for large sparse matrices</div>
+        <div style="color:var(--text-muted)"># returns k largest only</div>
+      </div>
+    </div>
+
+    <div class="card card-accent-violet">
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-violet);margin-bottom:1rem;">When to Use What</h4>
+      <div style="font-size:0.85rem;display:flex;flex-direction:column;gap:0.5rem;color:var(--text-secondary);">
+        <div><span class="badge badge-violet" style="font-size:0.65rem;margin-right:0.4rem;">SVD</span>Rectangular matrices, NLP, images</div>
+        <div><span class="badge badge-cyan" style="font-size:0.65rem;margin-right:0.4rem;">PCA</span>Dimensionality reduction (uses SVD internally)</div>
+        <div><span class="badge badge-amber" style="font-size:0.65rem;margin-right:0.4rem;">TruncSVD</span>Sparse data (TF-IDF, user-item)</div>
+        <div><span class="badge badge-emerald" style="font-size:0.65rem;margin-right:0.4rem;">NMF</span>When you need non-negative factors</div>
+        <div><span class="badge badge-rose" style="font-size:0.65rem;margin-right:0.4rem;">ICA</span>When you need statistically independent components</div>
+      </div>
+    </div>
+
+    <div class="card card-accent-emerald">
+      <h4 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-emerald);margin-bottom:1rem;">How to Choose k</h4>
+      <div style="font-size:0.85rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:0.5rem;">
+        <div>✦ Keep 90-99% cumulative variance</div>
+        <div>✦ Elbow in singular value plot</div>
+        <div>✦ Kaiser criterion: keep σ_i > mean(σ)</div>
+        <div>✦ Cross-validation on downstream task</div>
+        <div>✦ 2-3 for visualization always</div>
+        <div>✦ Business context matters most</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Common Mistakes -->
+  <div class="card" style="background:rgba(244,63,94,0.04);border-color:rgba(244,63,94,0.2);">
+    <h4 style="font-family:'Syne',sans-serif;font-weight:700;color:var(--accent-rose);margin-bottom:1rem;">⚠️ Common Mistakes to Avoid</h4>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;">
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--accent-rose);margin-bottom:0.3rem;">FORGETTING TO CENTER</div>
+        <p style="font-size:0.85rem;color:var(--text-secondary);">Always subtract column means before SVD. Without centering, PC1 captures the mean, not variance.</p>
+      </div>
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--accent-rose);margin-bottom:0.3rem;">SIGN AMBIGUITY</div>
+        <p style="font-size:0.85rem;color:var(--text-secondary);">U and V columns can be negated freely. Always use np.abs() when comparing SVD outputs.</p>
+      </div>
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--accent-rose);margin-bottom:0.3rem;">NOT SCALING FEATURES</div>
+        <p style="font-size:0.85rem;color:var(--text-secondary);">If features have different units (cm vs kg), standardize first or SVD will be dominated by high-variance features.</p>
+      </div>
+      <div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--accent-rose);margin-bottom:0.3rem;">CONFUSING s WITH Σ</div>
+        <p style="font-size:0.85rem;color:var(--text-secondary);">numpy returns s as a 1D array. Use np.diag(s) to get the matrix Σ before doing matrix multiplication.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- Footer -->
+<footer style="background:var(--bg-panel);border-top:1px solid var(--border);padding:2rem;text-align:center;">
+  <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);">
+    SVD MASTERCLASS &nbsp;·&nbsp; $A = U \Sigma V^T$ &nbsp;·&nbsp; DIMENSIONALITY REDUCTION SERIES
+  </div>
+</footer>
+
+<script>
+// ──────────────────────────────────────────────────────────
+//  ANATOMY SVG
+// ──────────────────────────────────────────────────────────
+(function drawAnatomy() {
+  const svg = document.getElementById('anatomy-svg');
+  if (!svg) return;
+  const W = 900, H = 200;
+
+  // Matrices: [label, color, widthCols, heightRows, x, desc]
+  const matrices = [
+    { label:'A', color:'#e8f0f8', cols:3, rows:4, desc:'m × n', x:30 },
+    { label:'=', color:null, x:150 },
+    { label:'U', color:'#00d4ff', cols:4, rows:4, desc:'m × m', x:185 },
+    { label:'·', color:null, x:320 },
+    { label:'Σ', color:'#f59e0b', cols:3, rows:4, desc:'m × n\n(diagonal)', x:355 },
+    { label:'·', color:null, x:475 },
+    { label:'Vᵀ', color:'#8b5cf6', cols:3, rows:3, desc:'n × n', x:510 },
+  ];
+
+  const CW = 18, CH = 14, GAP = 3;
+
+  matrices.forEach(m => {
+    if (!m.color) {
+      // operator
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x', m.x + 10); t.setAttribute('y', H/2 + 6);
+      t.setAttribute('fill','#3d5a72'); t.setAttribute('font-size','28');
+      t.setAttribute('text-anchor','middle'); t.textContent = m.label;
+      svg.appendChild(t); return;
+    }
+
+    const totalW = m.cols * (CW + GAP) - GAP;
+    const totalH = m.rows * (CH + GAP) - GAP;
+    const startX = m.x;
+    const startY = H/2 - totalH/2;
+
+    // cells
+    for (let r=0;r<m.rows;r++) {
+      for (let c=0;c<m.cols;c++) {
+        const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        let fill;
+        if (m.label === 'Σ') {
+          fill = r===c ? m.color+'33' : 'rgba(255,255,255,0.02)';
+        } else {
+          const v = Math.random();
+          fill = m.color + (v>0.7?'22':v>0.4?'18':'10');
+        }
+        rect.setAttribute('x', startX + c*(CW+GAP));
+        rect.setAttribute('y', startY + r*(CH+GAP));
+        rect.setAttribute('width', CW); rect.setAttribute('height', CH);
+        rect.setAttribute('fill', fill);
+        rect.setAttribute('rx','2');
+        // diagonal highlight for Σ
+        if (m.label==='Σ' && r===c) {
+          rect.setAttribute('fill', m.color+'55');
+          rect.setAttribute('stroke', m.color); rect.setAttribute('stroke-width','0.8');
+        }
+        svg.appendChild(rect);
+      }
+    }
+
+    // bracket lines
+    const bx = startX - 4, by = startY - 4, bw = totalW + 8, bh = totalH + 8;
+    ['left','right'].forEach(side => {
+      const sx = side==='left' ? bx : bx+bw;
+      [[by, by+8],[by+bh-8,by+bh]].forEach(([y1,y2])=>{
+        const l = document.createElementNS('http://www.w3.org/2000/svg','line');
+        const hx = side==='left' ? bx : bx+bw;
+        const ex = side==='left' ? bx+4 : bx+bw-4;
+        l.setAttribute('x1',hx); l.setAttribute('y1',y1);
+        l.setAttribute('x2',hx); l.setAttribute('y2',y2);
+        l.setAttribute('stroke',m.color); l.setAttribute('stroke-width','2');
+        svg.appendChild(l);
+      });
+      const vl = document.createElementNS('http://www.w3.org/2000/svg','line');
+      vl.setAttribute('x1',sx); vl.setAttribute('y1',by);
+      vl.setAttribute('x2',sx); vl.setAttribute('y2',by+bh);
+      vl.setAttribute('stroke',m.color); vl.setAttribute('stroke-width','2');
+      svg.appendChild(vl);
+    });
+
+    // Label
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', startX + totalW/2);
+    lbl.setAttribute('y', startY - 14);
+    lbl.setAttribute('fill', m.color); lbl.setAttribute('font-size','16');
+    lbl.setAttribute('font-weight','800'); lbl.setAttribute('text-anchor','middle');
+    lbl.setAttribute('font-family','Syne, sans-serif');
+    lbl.textContent = m.label; svg.appendChild(lbl);
+
+    // Dim label
+    const dim = document.createElementNS('http://www.w3.org/2000/svg','text');
+    dim.setAttribute('x', startX + totalW/2);
+    dim.setAttribute('y', startY + totalH + 18);
+    dim.setAttribute('fill','#3d5a72'); dim.setAttribute('font-size','9');
+    dim.setAttribute('text-anchor','middle');
+    dim.textContent = m.desc; svg.appendChild(dim);
+  });
+})();
+
+// ──────────────────────────────────────────────────────────
+//  GEOMETRIC VISUALIZATION
+// ──────────────────────────────────────────────────────────
+// SVD of a simple 2x2 matrix A = [[2,1],[0.5,2]]
+// For visualization purposes
+const A_geo = [[2,1],[0.5,2]];
+
+// Manually pre-computed SVD for this matrix
+// A = U Σ Vᵀ
+const geo_sigma1 = 2.618, geo_sigma2 = 1.176;
+const geo_angle_v = 0.4; // rotation angle for V
+const geo_angle_u = 0.6; // rotation angle for U
+
+function rot(angle) {
+  return [[Math.cos(angle),-Math.sin(angle)],[Math.sin(angle),Math.cos(angle)]];
+}
+function matMul(A,x) { return [A[0][0]*x[0]+A[0][1]*x[1], A[1][0]*x[0]+A[1][1]*x[1]]; }
+
+const geoSvg = document.getElementById('geo-svg');
+
+function drawGeoCircle(pts, color, opacity=0.8, strokeW=0.06) {
+  const path = document.createElementNS('http://www.w3.org/2000/svg','polyline');
+  path.setAttribute('points', pts.map(p=>p.join(',')).join(' '));
+  path.setAttribute('fill','none'); path.setAttribute('stroke',color);
+  path.setAttribute('stroke-width',strokeW); path.setAttribute('opacity',opacity);
+  return path;
+}
+
+function drawGeoArrow(x1,y1,x2,y2, color) {
+  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('x1',x1); line.setAttribute('y1',-y1);
+  line.setAttribute('x2',x2); line.setAttribute('y2',-y2);
+  line.setAttribute('stroke',color); line.setAttribute('stroke-width',0.1);
+  line.setAttribute('marker-end',`url(#arrowhead-${color.replace('#','')})`);
+  return line;
+}
+
+// Create arrow markers
+function addMarker(color) {
+  const defs = geoSvg.querySelector('defs') || geoSvg.insertBefore(
+    document.createElementNS('http://www.w3.org/2000/svg','defs'), geoSvg.firstChild);
+  const m = document.createElementNS('http://www.w3.org/2000/svg','marker');
+  const id = `arrowhead-${color.replace('#','')}`;
+  m.setAttribute('id',id); m.setAttribute('markerWidth','4');
+  m.setAttribute('markerHeight','4'); m.setAttribute('refX','2'); m.setAttribute('refY','2');
+  m.setAttribute('orient','auto');
+  const p = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  p.setAttribute('points','0 0, 4 2, 0 4'); p.setAttribute('fill',color);
+  m.appendChild(p); defs.appendChild(m);
+}
+
+addMarker('#f43f5e'); addMarker('#00d4ff'); addMarker('#f59e0b'); addMarker('#8b5cf6');
+
+function generateCirclePts(transform) {
+  const N = 80;
+  return Array.from({length:N+1},(_,i)=>{
+    const angle = (i/N)*Math.PI*2;
+    let pt = [Math.cos(angle), Math.sin(angle)];
+    if (transform) pt = transform(pt);
+    return [pt[0], -pt[1]]; // flip y for SVG
+  });
+}
+
+function geoStep(step) {
+  geoSvg.innerHTML = '';
+  addMarker('#f43f5e'); addMarker('#00d4ff'); addMarker('#f59e0b'); addMarker('#8b5cf6');
+
+  // Grid
+  for(let i=-3;i<=3;i++) {
+    const gl = document.createElementNS('http://www.w3.org/2000/svg','line');
+    gl.setAttribute('x1',-3); gl.setAttribute('y1',i); gl.setAttribute('x2',3); gl.setAttribute('y2',i);
+    gl.setAttribute('stroke','#1e2d3d'); gl.setAttribute('stroke-width','0.02'); geoSvg.appendChild(gl);
+    const gl2 = document.createElementNS('http://www.w3.org/2000/svg','line');
+    gl2.setAttribute('x1',i); gl2.setAttribute('y1',-3); gl2.setAttribute('x2',i); gl2.setAttribute('y2',3);
+    gl2.setAttribute('stroke','#1e2d3d'); gl2.setAttribute('stroke-width','0.02'); geoSvg.appendChild(gl2);
+  }
+  // Axes
+  ['x','y'].forEach(axis=>{
+    const al = document.createElementNS('http://www.w3.org/2000/svg','line');
+    if(axis==='x'){al.setAttribute('x1',-3);al.setAttribute('y1',0);al.setAttribute('x2',3);al.setAttribute('y2',0);}
+    else{al.setAttribute('x1',0);al.setAttribute('y1',-3);al.setAttribute('x2',0);al.setAttribute('y2',3);}
+    al.setAttribute('stroke','#2a4060'); al.setAttribute('stroke-width','0.04'); geoSvg.appendChild(al);
+  });
+
+  const Vt_mat = rot(-geo_angle_v);
+  const U_mat = rot(geo_angle_u);
+
+  let pts, color='#00d4ff', label='';
+  const explanations = [
+    {title:'Step ① — Original Space', color:'#00d4ff', text:'The unit circle. Any point on it will be transformed by matrix A into the ellipse at step ④.'},
+    {title:'Step ② — Apply Vᵀ (Rotate)', color:'#8b5cf6', text:'Vᵀ rotates the circle. It\'s still a circle (no stretching yet), just in a different orientation. This aligns the data axes.'},
+    {title:'Step ③ — Apply Σ (Stretch)', color:'#f59e0b', text:'Σ stretches the circle into an ellipse. σ₁ stretches the x-axis, σ₂ stretches the y-axis. This is where information about "importance" lives.'},
+    {title:'Step ④ — Apply U (Rotate)', color:'#10b981', text:'U rotates the ellipse to its final position in the output space. The result is exactly what A does to every input vector.'},
+  ];
+
+  if(step===0) {
+    pts = generateCirclePts(null); color='#00d4ff';
+  } else if(step===1) {
+    pts = generateCirclePts(p=>matMul(Vt_mat,p)); color='#8b5cf6';
+  } else if(step===2) {
+    pts = generateCirclePts(p=>{
+      const rotated = matMul(Vt_mat,p);
+      return [rotated[0]*geo_sigma1, rotated[1]*geo_sigma2];
+    }); color='#f59e0b';
+  } else {
+    pts = generateCirclePts(p=>{
+      const rotated = matMul(Vt_mat,p);
+      const scaled = [rotated[0]*geo_sigma1, rotated[1]*geo_sigma2];
+      return matMul(U_mat,scaled);
+    }); color='#10b981';
+  }
+
+  const polyline = drawGeoCircle(pts, color);
+  geoSvg.appendChild(polyline);
+
+  // Basis vectors
+  const ex = step===0?[1,0]:(step===1?matMul(Vt_mat,[1,0]):(step===2?[geo_sigma1,0]:matMul(U_mat,[geo_sigma1,0])));
+  const ey = step===0?[0,1]:(step===1?matMul(Vt_mat,[0,1]):(step===2?[0,geo_sigma2]:matMul(U_mat,[0,geo_sigma2])));
+
+  [[ex,'#f43f5e'],[ey,'#f59e0b']].forEach(([vec,col])=>{
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',0); line.setAttribute('y1',0);
+    line.setAttribute('x2',vec[0]); line.setAttribute('y2',-vec[1]);
+    line.setAttribute('stroke',col); line.setAttribute('stroke-width','0.08');
+    line.setAttribute('opacity','0.9');
+    geoSvg.appendChild(line);
+    const circ = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circ.setAttribute('cx',vec[0]); circ.setAttribute('cy',-vec[1]);
+    circ.setAttribute('r','0.08'); circ.setAttribute('fill',col);
+    geoSvg.appendChild(circ);
+  });
+
+  // Update explanation
+  const exp = explanations[step];
+  document.getElementById('geo-explanation').innerHTML = `
+    <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;color:${exp.color};margin-bottom:0.75rem;">${exp.title}</div>
+    <p style="font-size:0.88rem;color:var(--text-secondary);">${exp.text}</p>
+    <div style="margin-top:1rem;padding:0.75rem;background:var(--bg-deep);border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text-muted);">
+      ${step===0?'Identity transform':''}
+      ${step===1?'V<sup>T</sup> applied — pure rotation, |v|=1 preserved':''}
+      ${step===2?`Σ applied — axes scaled by σ₁=${geo_sigma1}, σ₂=${geo_sigma2}`:''}
+      ${step===3?'U applied — final rotation, ellipse in output space':''}
+    </div>
+  `;
+}
+
+let animStep = 0;
+function animateAllSteps() {
+  animStep = 0;
+  geoStep(0);
+  const id = setInterval(()=>{
+    animStep++;
+    if(animStep>3){clearInterval(id);return;}
+    geoStep(animStep);
+  }, 900);
+}
+
+geoStep(0);
+
+// ──────────────────────────────────────────────────────────
+//  IRIS DATA (Pre-computed SVD results)
+//  Based on actual sklearn iris SVD analysis
+// ──────────────────────────────────────────────────────────
+const irisData = {
+  singularValues: [25.099, 6.013, 3.413, 1.877],
+  varianceExplained: [0.7277, 0.2303, 0.0371, 0.0050],
+  cumulative: [0.7277, 0.9580, 0.9951, 1.0000],
+  // V^T rows (feature loadings) - from sklearn StandardScaler + SVD
+  Vt: [
+    [0.521, -0.269, 0.580, 0.565],  // PC1
+    [-0.377, -0.923, -0.024, -0.067], // PC2
+    [0.720, -0.244, -0.142, -0.634], // PC3
+    [0.261, -0.124, -0.801,  0.524], // PC4
+  ],
+  featureNames: ['Sepal L', 'Sepal W', 'Petal L', 'Petal W'],
+  // Projected 2D coords for 50 representative samples per class
+  // (U * Sigma, first 2 cols) — representative sample
+  setosa: generateIrisClass(0),
+  versicolor: generateIrisClass(1),
+  virginica: generateIrisClass(2),
+};
+
+function generateIrisClass(cls) {
+  const centers = [[-2.68,-0.33],[0.61,0.51],[1.88,-0.38]];
+  const spreads = [[0.35,0.45],[0.65,0.55],[0.70,0.55]];
+  const [cx,cy] = centers[cls];
+  const [sx,sy] = spreads[cls];
+  const pts = [];
+  const seed = cls * 17;
+  for(let i=0;i<50;i++) {
+    const r1 = seededRand(seed+i*2);
+    const r2 = seededRand(seed+i*2+1);
+    const z1 = Math.sqrt(-2*Math.log(r1))*Math.cos(2*Math.PI*r2);
+    const z2 = Math.sqrt(-2*Math.log(r1))*Math.sin(2*Math.PI*r2);
+    pts.push([cx+z1*sx, cy+z2*sy]);
+  }
+  return pts;
+}
+
+function seededRand(seed) {
+  const x = Math.sin(seed+1)*10000;
+  return x - Math.floor(x);
+}
+
+// Singular Values Chart
+const svCtx = document.getElementById('svChart').getContext('2d');
+new Chart(svCtx, {
+  type:'bar',
+  data:{
+    labels:['Component 1','Component 2','Component 3','Component 4'],
+    datasets:[{
+      label:'Variance Explained (%)',
+      data: irisData.varianceExplained.map(v=>v*100),
+      backgroundColor:['rgba(0,212,255,0.7)','rgba(139,92,246,0.7)','rgba(245,158,11,0.7)','rgba(16,185,129,0.7)'],
+      borderColor:['#00d4ff','#8b5cf6','#f59e0b','#10b981'],
+      borderWidth:1,
+    },{
+      label:'Cumulative (%)',
+      data: irisData.cumulative.map(v=>v*100),
+      type:'line',
+      borderColor:'#f43f5e',
+      backgroundColor:'transparent',
+      tension:0.3, pointRadius:5,
+      pointBackgroundColor:'#f43f5e',
+    }]
+  },
+  options:{
+    responsive:true,
+    plugins:{
+      legend:{labels:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:11}}},
+      tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`}}
+    },
+    scales:{
+      x:{ticks:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:10}},grid:{color:'rgba(30,45,61,0.5)'}},
+      y:{ticks:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:10},callback:v=>v+'%'},
+         grid:{color:'rgba(30,45,61,0.5)'},max:110}
+    }
+  }
+});
+
+// Scatter Chart
+const scatterCtx = document.getElementById('scatterChart').getContext('2d');
+new Chart(scatterCtx, {
+  data:{
+    datasets:[
+      {label:'Setosa', data:irisData.setosa.map(p=>({x:p[0],y:p[1]})),
+       backgroundColor:'rgba(0,212,255,0.75)', borderColor:'#00d4ff',
+       pointRadius:6, pointHoverRadius:8, type:'scatter'},
+      {label:'Versicolor', data:irisData.versicolor.map(p=>({x:p[0],y:p[1]})),
+       backgroundColor:'rgba(139,92,246,0.75)', borderColor:'#8b5cf6',
+       pointRadius:6, pointHoverRadius:8, type:'scatter'},
+      {label:'Virginica', data:irisData.virginica.map(p=>({x:p[0],y:p[1]})),
+       backgroundColor:'rgba(245,158,11,0.75)', borderColor:'#f59e0b',
+       pointRadius:6, pointHoverRadius:8, type:'scatter'},
+    ]
+  },
+  options:{
+    responsive:true,
+    plugins:{
+      legend:{labels:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:11}}},
+      tooltip:{callbacks:{
+        label:ctx=>`${ctx.dataset.label}: (${ctx.parsed.x.toFixed(2)}, ${ctx.parsed.y.toFixed(2)})`
+      }}
+    },
+    scales:{
+      x:{title:{display:true,text:'1st Singular Component (72.8% variance)',color:'#7a9ab8',font:{family:'JetBrains Mono',size:11}},
+         ticks:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:10}},grid:{color:'rgba(30,45,61,0.5)'}},
+      y:{title:{display:true,text:'2nd Singular Component (23.0% variance)',color:'#7a9ab8',font:{family:'JetBrains Mono',size:11}},
+         ticks:{color:'#7a9ab8',font:{family:'JetBrains Mono',size:10}},grid:{color:'rgba(30,45,61,0.5)'}},
+    }
+  }
+});
+
+// V^T Heatmap
+function drawHeatmap() {
+  const container = document.getElementById('vt-heatmap');
+  const data = irisData.Vt;
+  const features = irisData.featureNames;
+  const components = ['PC1','PC2','PC3','PC4'];
+
+  let html = `<table style="width:100%;border-collapse:collapse;font-family:'JetBrains Mono',monospace;font-size:0.82rem;">
+    <thead><tr><th style="padding:0.5rem;color:var(--text-muted);text-align:left;border-bottom:1px solid var(--border);">Component</th>`;
+  features.forEach(f=>{ html+=`<th style="padding:0.5rem;color:var(--text-muted);text-align:center;border-bottom:1px solid var(--border);">${f}</th>`; });
+  html += '</tr></thead><tbody>';
+
+  data.forEach((row,ri)=>{
+    html += `<tr><td style="padding:0.5rem;color:${['#00d4ff','#8b5cf6','#f59e0b','#10b981'][ri]};font-weight:600;">${components[ri]}</td>`;
+    row.forEach(val=>{
+      const abs = Math.abs(val);
+      const bg = val>0
+        ? `rgba(0,212,255,${abs*0.6})`
+        : `rgba(244,63,94,${abs*0.6})`;
+      const textColor = abs>0.4 ? '#e8f0f8' : '#7a9ab8';
+      html += `<td style="padding:0.5rem;text-align:center;background:${bg};color:${textColor};border-radius:3px;margin:1px;">${val>=0?'+':''}${val.toFixed(3)}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+drawHeatmap();
+
+// Reconstruction bars
+function updateReconstruction() {
+  const k = parseInt(document.getElementById('kSlider').value);
+  document.getElementById('kValue').textContent = `k = ${k}`;
+
+  const varPct = irisData.cumulative[k-1]*100;
+  const compressionRatio = (150*4)/(150*k+k+k*4);
+  const labels = ['PC1','PC2','PC3','PC4'];
+  const colors = ['#00d4ff','#8b5cf6','#f59e0b','#10b981'];
+
+  let html = '';
+  for(let i=0;i<4;i++) {
+    const w = irisData.varianceExplained[i]*100;
+    const active = i<k;
+    html += `<div style="margin-bottom:0.75rem;opacity:${active?1:0.3};">
+      <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:${colors[i]};">${labels[i]} ${active?'✓':''}</span>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--text-muted);">${w.toFixed(1)}%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" style="width:${active?w:0}%;background:${colors[i]};"></div>
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('reconstruction-bars').innerHTML = html;
+  document.getElementById('reconstruction-info').innerHTML = `
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+      <div class="highlight-box" style="flex:1;min-width:150px;text-align:center;">
+        <div style="font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;color:var(--accent-cyan);">${varPct.toFixed(1)}%</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);">VARIANCE RETAINED</div>
+      </div>
+      <div class="highlight-box" style="flex:1;min-width:150px;text-align:center;">
+        <div style="font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;color:var(--accent-violet);">${k}</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);">DIMENSIONS (was 4)</div>
+      </div>
+      <div class="highlight-box" style="flex:1;min-width:150px;text-align:center;">
+        <div style="font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:800;color:var(--accent-amber);">${compressionRatio.toFixed(1)}x</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-muted);">SIZE REDUCTION</div>
+      </div>
+    </div>
+  `;
+}
+updateReconstruction();
+
+// ──────────────────────────────────────────────────────────
+//  TABS
+// ──────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1349 @@
+# Module: Text Classification — From Raw Text to Model
+
+## Table of Contents
+
+1. [What is Text Classification?](#1-what-is-text-classification)
+2. [The Dataset — Loading Raw Text](#2-the-dataset--loading-raw-text)
+3. [Exploratory Data Analysis on Text](#3-exploratory-data-analysis-on-text)
+4. [Why Raw Text Cannot Go Into a Model](#4-why-raw-text-cannot-go-into-a-model)
+5. [Text Preprocessing — Step by Step](#5-text-preprocessing--step-by-step)
+6. [Text Vectorization — Turning Words Into Numbers](#6-text-vectorization--turning-words-into-numbers)
+7. [Naive Bayes — The Algorithm](#7-naive-bayes--the-algorithm)
+8. [Fitting Naive Bayes — Step by Step](#8-fitting-naive-bayes--step-by-step)
+9. [Evaluation](#9-evaluation)
+10. [The Full Pipeline](#10-the-full-pipeline)
+11. [Improving the Model](#11-improving-the-model)
+
+---
+
+## 1. What is Text Classification?
+
+**Text classification** is the task of assigning a predefined category label to a piece of text. The text can be a sentence, a tweet, a review, an email, or an article. The label is a discrete class — spam/not-spam, positive/negative/neutral, topic category, and so on.
+
+The challenge is that text is fundamentally unstructured. A numerical dataset has a fixed set of features and every row has a value for each of them. Text does not. Every document is a different length, uses different words, contains punctuation, slang, abbreviations, typos, and symbols. There is no natural numeric representation. Building a text classifier requires first **converting raw language into a structured numeric form** that a model can reason about — and that transformation process is where most of the work lives.
+
+---
+
+## 2. The Dataset — Loading Raw Text
+
+We use the **SMS Spam Collection** dataset from the UCI Machine Learning Repository. It contains 5,574 SMS messages labeled as either `ham` (legitimate) or `spam`. The messages are completely raw — unprocessed, mixed case, with punctuation, numbers, URLs, and abbreviations exactly as they were received.
+
+### 2.1 Option A — Download from UCI (No credentials required)
+
+```python
+import pandas as pd
+import urllib.request
+import zipfile
+import os
+
+# Download the dataset
+url = "https://archive.ics.uci.edu/ml/machine-learning-databases/00228/smsspamcollection.zip"
+urllib.request.urlretrieve(url, "smsspam.zip")
+
+with zipfile.ZipFile("smsspam.zip", "r") as z:
+    z.extractall("smsspam")
+
+# Load — tab separated, no header
+df = pd.read_csv(
+    "smsspam/SMSSpamCollection",
+    sep="\t",
+    header=None,
+    names=["label", "text"],
+    encoding="latin-1"
+)
+
+print(df.shape)
+print(df.head())
+```
+
+### 2.2 Option B — Kaggle Airline Tweets (Requires Kaggle account)
+
+The Twitter US Airline Sentiment dataset contains ~14,000 tweets about US airlines labeled as positive, negative, or neutral. If you prefer to use this:
+
+```python
+# Step 1 — Install kaggle and set up credentials
+# pip install kaggle
+# Place kaggle.json in ~/.kaggle/
+
+import subprocess
+subprocess.run([
+    "kaggle", "datasets", "download",
+    "-d", "crowdflower/airline-twitter-sentiment"
+])
+
+import zipfile, pandas as pd
+with zipfile.ZipFile("airline-twitter-sentiment.zip", "r") as z:
+    z.extractall("airline_tweets")
+
+df = pd.read_csv("airline_tweets/Tweets.csv")
+df = df[['airline_sentiment', 'text']].rename(
+    columns={'airline_sentiment': 'label'}
+)
+print(df.shape)
+print(df.head())
+```
+
+> For the rest of this document, we use the **SMS Spam dataset**. Every concept applies identically to the airline tweets or any other text classification problem.
+
+### 2.3 First Look at the Raw Data
+
+```python
+import pandas as pd
+
+# If already downloaded, load directly
+df = pd.read_csv(
+    "smsspam/SMSSpamCollection",
+    sep="\t", header=None,
+    names=["label", "text"],
+    encoding="latin-1"
+)
+
+print("Shape:", df.shape)
+print("\nLabel distribution:")
+print(df['label'].value_counts())
+print(f"\nClass balance: {df['label'].value_counts(normalize=True).round(3).to_dict()}")
+
+print("\n--- Sample HAM messages ---")
+print(df[df['label'] == 'ham']['text'].head(3).to_string())
+
+print("\n--- Sample SPAM messages ---")
+print(df[df['label'] == 'spam']['text'].head(3).to_string())
+```
+
+**Expected output (approximate):**
+```
+Shape: (5572, 2)
+
+Label distribution:
+ham     4825
+spam     747
+
+Class balance: {'ham': 0.866, 'spam': 0.134}
+
+--- Sample HAM messages ---
+Go until jurong point, crazy.. Available only in bugis n great world la e buffet...
+Ok lar... Joking wif u oni...
+Free entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005...
+
+--- Sample SPAM messages ---
+WINNER!! As a valued network customer you have been selected to receivea £900 prize reward!
+Had your mobile 11 months or more? U R entitled to Update to the latest colour mobiles with camera...
+SIX chances to win CASH! From 100 to 20,000 pounds txt> CSH11...
+```
+
+Even from these few examples you can already see what makes spam hard to classify:
+- All-caps words (`WINNER`, `FREE`, `CASH`)
+- Excessive punctuation (`!!`, `...`)
+- Monetary symbols and amounts (`£900`, `20,000 pounds`)
+- Abbreviations and compressed text (`wif u oni`, `U R entitled`)
+- URLs and phone numbers
+
+These are patterns a model must learn from the text. The question is: how do we encode them numerically?
+
+---
+
+## 3. Exploratory Data Analysis on Text
+
+Before any preprocessing, look at what you actually have. Understanding the raw data informs every preprocessing decision you make.
+
+### 3.1 Basic Text Statistics
+
+```python
+import pandas as pd
+import numpy as np
+
+# Message length in characters
+df['char_count']  = df['text'].str.len()
+
+# Word count (naive split on spaces)
+df['word_count']  = df['text'].str.split().str.len()
+
+# Number of uppercase words — potential spam indicator
+df['upper_count'] = df['text'].apply(
+    lambda x: sum(1 for w in x.split() if w.isupper())
+)
+
+# Number of digits
+df['digit_count'] = df['text'].str.count(r'\d')
+
+# Number of special characters (!, ?, $, £, etc.)
+df['special_count'] = df['text'].str.count(r'[^\w\s]')
+
+print(df.groupby('label')[
+    ['char_count', 'word_count', 'upper_count', 'digit_count', 'special_count']
+].mean().round(2))
+```
+
+**Expected output:**
+```
+       char_count  word_count  upper_count  digit_count  special_count
+label
+ham         71.48       14.23         0.41         1.12           5.23
+spam       139.68       26.83         4.21         7.84          11.76
+```
+
+Already visible: spam messages are longer, contain more uppercase words, more digits (prize amounts, phone numbers), and more special characters. These aggregate statistics give intuition for what the model will latch onto.
+
+### 3.2 Most Common Words Per Class
+
+```python
+from collections import Counter
+
+ham_words  = ' '.join(df[df['label'] == 'ham']['text']).lower().split()
+spam_words = ' '.join(df[df['label'] == 'spam']['text']).lower().split()
+
+print("Top 20 words in HAM:")
+print(Counter(ham_words).most_common(20))
+
+print("\nTop 20 words in SPAM:")
+print(Counter(spam_words).most_common(20))
+```
+
+You will immediately notice that both classes share many top words: `to`, `the`, `a`, `I`, `you`. These are **stop words** — extremely common function words that carry no discriminative signal for classification. They appear in ham and spam with roughly equal frequency, so they contribute noise, not information. We will remove them in preprocessing.
+
+The spam-specific top words will include: `free`, `call`, `txt`, `win`, `prize`, `claim`, `mobile`, `urgent`. These are the words that actually distinguish the classes.
+
+### 3.3 Check for Missing Values and Duplicates
+
+```python
+print("Missing values:")
+print(df[['label', 'text']].isna().sum())
+
+print(f"\nDuplicate rows: {df.duplicated().sum()}")
+df = df.drop_duplicates()
+print(f"After deduplication: {df.shape[0]} rows")
+```
+
+---
+
+## 4. Why Raw Text Cannot Go Into a Model
+
+This is the fundamental problem of NLP. Consider these two messages:
+
+```
+"Free prize! Call NOW to claim your reward!"
+"go until jurong point, crazy.. available only in bugis"
+```
+
+A machine learning model expects a **fixed-length numeric vector** for each sample. What are the features? What are the values? There is no obvious answer — until we impose a structure.
+
+The approach we will use is called the **Bag of Words** model. The idea: build a vocabulary of all unique words in the dataset. Then represent each message as a vector of length equal to the vocabulary size, where each position counts how many times that word appears. The order of words is discarded — only the presence and frequency of words matters. Hence the name "bag" — you dump all the words in a bag and shake it.
+
+This turns our text problem into a tabular problem with thousands of columns (one per vocabulary word), and the model can operate on it normally. Before we can build this vocabulary cleanly, however, the raw text needs to be standardized — normalized, cleaned, and reduced to its core informative tokens.
+
+---
+
+## 5. Text Preprocessing — Step by Step
+
+### 5.1 The Full Preprocessing Pipeline (Preview)
+
+We will apply these steps in order:
+1. Lowercase everything
+2. Remove URLs
+3. Remove mentions and hashtags (for tweets)
+4. Remove punctuation and special characters
+5. Remove numbers
+6. Tokenize (split into words)
+7. Remove stop words
+8. Stem or lemmatize
+
+Each step has a reason. We will work through them one at a time on a single raw message first, then apply the full pipeline to the dataset.
+
+---
+
+### 5.2 Our Working Example
+
+```
+raw = "FREE entry! Call 0800-WINNER or visit www.win.com to claim ur £500 PRIZE!!! Only 4 U!"
+```
+
+We will track what this looks like at every step.
+
+---
+
+### 5.3 Step 1 — Lowercasing
+
+**Why:** `"FREE"` and `"free"` and `"Free"` are identical words. Without lowercasing, the vectorizer treats them as three different vocabulary entries. Lowercasing collapses all case variants into a single token.
+
+```python
+text = "FREE entry! Call 0800-WINNER or visit www.win.com to claim ur £500 PRIZE!!! Only 4 U!"
+
+text = text.lower()
+print(text)
+# "free entry! call 0800-winner or visit www.win.com to claim ur £500 prize!!! only 4 u!"
+```
+
+---
+
+### 5.4 Step 2 — Remove URLs
+
+**Why:** URLs like `www.win.com` or `http://t.co/abc123` carry no consistent semantic meaning. Every URL is unique, so each one would become a unique vocabulary token that appears only once — pure noise.
+
+```python
+import re
+
+text = re.sub(r'http\S+|www\.\S+', '', text)
+print(text)
+# "free entry! call 0800-winner or visit  to claim ur £500 prize!!! only 4 u!"
+```
+
+---
+
+### 5.5 Step 3 — Remove Mentions and Hashtags (for Social Media Text)
+
+**Why:** Usernames like `@united` and hashtags like `#free` are meta-information about the tweet, not the content itself. They add noise and inflate vocabulary with unique tokens. For the SMS dataset this step has minimal impact; it is crucial for tweet data.
+
+```python
+text = re.sub(r'@\w+', '', text)    # remove mentions
+text = re.sub(r'#\w+', '', text)    # remove hashtags
+```
+
+---
+
+### 5.6 Step 4 — Remove Punctuation and Special Characters
+
+**Why:** Punctuation marks like `!`, `?`, `,`, `.` are not words and do not belong in the vocabulary for a standard bag-of-words model. Special characters like `£`, `$`, `*` similarly add noise. Note: in some tasks (sentiment analysis), `!` and `?` carry meaning. For spam detection, punctuation is mostly noise.
+
+```python
+import re
+
+text = re.sub(r'[^\w\s]', '', text)    # keep only word chars and spaces
+print(text)
+# "free entry call 0800winner or visit  to claim ur 500 prize only 4 u"
+```
+
+---
+
+### 5.7 Step 5 — Remove Numbers
+
+**Why:** Raw numbers like `500`, `4`, `0800` appear in context-dependent ways. The number `500` in `£500 PRIZE` is meaningful, but the model does not know that. Keeping raw numbers tends to add more noise than signal for most text tasks — vocabulary entries like `500`, `300`, `20000` are all treated as unrelated tokens.
+
+> There are exceptions: for financial documents or medical records, numbers carry critical meaning and should be handled differently (binned, or kept with surrounding context).
+
+```python
+text = re.sub(r'\d+', '', text)
+text = ' '.join(text.split())    # clean up extra spaces
+print(text)
+# "free entry call winner or visit to claim ur prize only u"
+```
+
+---
+
+### 5.8 Step 6 — Tokenization
+
+**Definition:** Tokenization is the process of splitting a text string into individual units called **tokens** — typically words. It is the bridge between a raw string and a list of processable units.
+
+The simplest tokenizer splits on whitespace. NLTK's word tokenizer is more sophisticated — it handles contractions (`don't` → `do`, `n't`), punctuation boundaries, and other edge cases correctly.
+
+```python
+# Simple tokenization
+tokens_simple = text.split()
+print(tokens_simple)
+# ['free', 'entry', 'call', 'winner', 'or', 'visit', 'to', 'claim', 'ur', 'prize', 'only', 'u']
+
+# NLTK tokenization (handles edge cases better)
+# pip install nltk
+import nltk
+nltk.download('punkt', quiet=True)
+nltk.download('punkt_tab', quiet=True)
+
+from nltk.tokenize import word_tokenize
+tokens = word_tokenize(text)
+print(tokens)
+```
+
+**Properties of `word_tokenize`:**
+
+| Behavior | Example |
+|---|---|
+| Splits contractions | `"don't"` → `['do', "n't"]` |
+| Separates punctuation | `"hello."` → `['hello', '.']` |
+| Handles abbreviations | `"U.S.A."` kept intact |
+| Language-aware | Supports multilingual tokenization |
+
+---
+
+### 5.9 Step 7 — Stop Word Removal
+
+**Definition:** Stop words are extremely common words that appear in virtually every document regardless of topic. Words like `the`, `is`, `at`, `which`, `on`, `I`, `to`, `or` carry no class-discriminating information — they are equally likely to appear in spam and ham. Keeping them inflates the vocabulary and adds noise.
+
+NLTK provides a curated list of English stop words. You can extend it with domain-specific words.
+
+```python
+import nltk
+nltk.download('stopwords', quiet=True)
+
+from nltk.corpus import stopwords
+
+stop_words = set(stopwords.words('english'))
+print(f"Number of NLTK stop words: {len(stop_words)}")
+print(f"Sample stop words: {list(stop_words)[:15]}")
+
+tokens_filtered = [t for t in tokens if t not in stop_words and len(t) > 1]
+print("\nAfter stop word removal:", tokens_filtered)
+# ['free', 'entry', 'call', 'winner', 'visit', 'claim', 'ur', 'prize']
+```
+
+> **Caution:** Stop word lists are domain-dependent. In a technical document, the word `"not"` is typically a stop word. But in sentiment analysis, `"not"` is critical — `"not good"` is the opposite of `"good"`. Always verify that your stop word list does not remove domain-important words.
+
+---
+
+### 5.10 Step 8a — Stemming
+
+**Definition:** Stemming reduces a word to its root form by chopping off affixes using heuristic rules. It is fast and language-agnostic but produces crude, sometimes non-real-word stems.
+
+The most common stemmer is the **Porter Stemmer**. It applies a series of suffix-stripping rules:
+- `running` → `run`
+- `studies` → `studi`
+- `generously` → `generous`
+- `troubling` → `troubl`
+
+Note that `studi` and `troubl` are not real words — stemming does not care. It only cares that `study`, `studies`, and `studying` all collapse to the same root (`studi`).
+
+**Properties of `PorterStemmer`:**
+
+| Property | Description |
+|---|---|
+| Speed | Very fast — pure rule application, no lookup |
+| Output | May produce non-words |
+| Consistency | Consistently maps word forms to the same stem |
+| Language | English-specific |
+| `.stem(word)` | Returns the stemmed form of a word |
+
+```python
+from nltk.stem import PorterStemmer
+
+ps = PorterStemmer()
+
+examples = ['running', 'runner', 'runs', 'studies', 'studying',
+            'generously', 'generous', 'generosity', 'troubling', 'trouble']
+
+for word in examples:
+    print(f"  {word:<15} → {ps.stem(word)}")
+```
+
+**Output:**
+```
+  running         → run
+  runner          → runner
+  runs            → run
+  studies         → studi
+  studying        → studi
+  generously      → generous
+  generous        → generous
+  generosity      → generos
+  troubling       → troubl
+  trouble         → troubl
+```
+
+`running` and `runs` both map to `run` — good. But `generosity` and `generous` map to different stems (`generos` vs `generous`) — an inconsistency. This is a known limitation of rule-based stemming.
+
+---
+
+### 5.10b Step 8b — Lemmatization
+
+**Definition:** Lemmatization reduces a word to its canonical dictionary form (its **lemma**) using vocabulary and morphological analysis. Unlike stemming, it always produces real, valid words. It uses a lookup approach — the word is checked against a lexical database (WordNet in NLTK's case).
+
+- `running` → `run`
+- `studies` → `study`
+- `better` → `good` (comparative form resolved)
+- `troubling` → `troubling` (or `trouble` with POS tag)
+
+Lemmatization is more accurate but slower and requires specifying the **part of speech (POS)** tag for best results. Without a POS tag, the lemmatizer defaults to treating every word as a noun — which causes failures like `running` staying as `running` instead of being lemmatized to `run`.
+
+**Properties of `WordNetLemmatizer`:**
+
+| Property | Description |
+|---|---|
+| Output | Always a real English word |
+| Speed | Slower than stemming — uses WordNet database lookup |
+| POS tag | Optional but highly recommended; `'n'`=noun, `'v'`=verb, `'a'`=adjective |
+| `.lemmatize(word, pos)` | Returns the lemma of the word |
+
+```python
+import nltk
+nltk.download('wordnet', quiet=True)
+
+from nltk.stem import WordNetLemmatizer
+
+lem = WordNetLemmatizer()
+
+print("--- Without POS tag (defaults to noun) ---")
+examples = ['running', 'studies', 'better', 'troubling', 'generosity']
+for word in examples:
+    print(f"  {word:<15} → {lem.lemmatize(word)}")
+
+print("\n--- With correct POS tag ---")
+for word, pos in [('running', 'v'), ('studies', 'v'), ('better', 'a'),
+                  ('troubling', 'v'), ('generosity', 'n')]:
+    print(f"  {word:<15} (pos={pos}) → {lem.lemmatize(word, pos=pos)}")
+```
+
+**Output:**
+```
+--- Without POS tag (defaults to noun) ---
+  running         → running     ← wrong! treated as noun
+  studies         → study       ← correct (studies is also a noun)
+  better          → better      ← wrong!
+  troubling       → troubling   ← wrong!
+  generosity      → generosity  ← correct (it is a noun)
+
+--- With correct POS tag ---
+  running         (pos=v) → run
+  studies         (pos=v) → study
+  better          (pos=a) → good
+  troubling       (pos=v) → trouble
+  generosity      (pos=n) → generosity
+```
+
+---
+
+### 5.11 Stemming vs Lemmatization — When to Use Which
+
+| Criterion | Stemming | Lemmatization |
+|---|---|---|
+| Speed | ⚡ Very fast | 🐢 Slower |
+| Output quality | Crude, may produce non-words | Clean, always real words |
+| Accuracy | Lower | Higher |
+| POS dependency | None | Needs POS for best results |
+| Use case | Large datasets, speed critical, interpretability not needed | Smaller datasets, interpretability important, accuracy priority |
+| Typical use | Spam detection, search engines | Sentiment analysis, chatbots, summarization |
+
+For our spam classifier, **stemming** is appropriate — it is fast, consistent, and the crude outputs do not matter because the model only sees vectors of counts, not the words themselves.
+
+---
+
+### 5.12 Applying the Full Preprocessing Pipeline
+
+Now we assemble all steps into a single function and apply it to the entire dataset.
+
+```python
+import re
+import nltk
+import pandas as pd
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize
+from nltk.stem import PorterStemmer
+
+nltk.download('punkt',     quiet=True)
+nltk.download('punkt_tab', quiet=True)
+nltk.download('stopwords', quiet=True)
+nltk.download('wordnet',   quiet=True)
+
+stop_words = set(stopwords.words('english'))
+stemmer    = PorterStemmer()
+
+def preprocess(text):
+    # 1. Lowercase
+    text = text.lower()
+
+    # 2. Remove URLs
+    text = re.sub(r'http\S+|www\.\S+', '', text)
+
+    # 3. Remove mentions and hashtags
+    text = re.sub(r'@\w+|#\w+', '', text)
+
+    # 4. Remove punctuation and special characters
+    text = re.sub(r'[^\w\s]', '', text)
+
+    # 5. Remove numbers
+    text = re.sub(r'\d+', '', text)
+
+    # 6. Tokenize
+    tokens = word_tokenize(text)
+
+    # 7. Remove stop words and short tokens
+    tokens = [t for t in tokens if t not in stop_words and len(t) > 2]
+
+    # 8. Stem
+    tokens = [stemmer.stem(t) for t in tokens]
+
+    # 9. Rejoin into a single string (required by sklearn vectorizers)
+    return ' '.join(tokens)
+
+
+# Apply to dataset
+df['clean_text'] = df['text'].apply(preprocess)
+
+# Before / After comparison
+print("--- BEFORE preprocessing ---")
+print(df['text'].iloc[0])
+print("\n--- AFTER preprocessing ---")
+print(df['clean_text'].iloc[0])
+print()
+
+spam_example = df[df['label'] == 'spam']['text'].iloc[0]
+spam_clean   = df[df['label'] == 'spam']['clean_text'].iloc[0]
+print("--- SPAM BEFORE ---")
+print(spam_example)
+print("\n--- SPAM AFTER ---")
+print(spam_clean)
+```
+
+> **Why rejoin into a string?** sklearn's `CountVectorizer` and `TfidfVectorizer` expect a list of raw strings, not a list of token lists. They apply their own tokenization internally. By rejoining tokens with spaces, we feed them a pre-cleaned string that their internal tokenizer will trivially split on spaces.
+
+---
+
+## 6. Text Vectorization — Turning Words Into Numbers
+
+Preprocessing gives us clean text strings. Vectorization converts those strings into numeric matrices that the model can train on.
+
+---
+
+### 6.1 Bag of Words (CountVectorizer)
+
+**Definition:** The Bag of Words (BoW) model builds a vocabulary of all unique words across the entire corpus. Each document is then represented as a vector of length equal to vocabulary size, where each element is the **count** of that word in the document. Word order is completely discarded.
+
+For example, with vocabulary `[call, free, prize, win]`:
+- `"free prize"` → `[0, 1, 1, 0]`
+- `"call to win free prize"` → `[1, 1, 1, 1]`
+- `"call me later"` → `[1, 0, 0, 0]`
+
+**Properties of `CountVectorizer`:**
+
+| Property / Parameter | Description |
+|---|---|
+| `max_features` | Only use the top N most frequent words. Controls vocabulary size. |
+| `ngram_range` | Tuple `(min_n, max_n)`. `(1,1)` = unigrams. `(1,2)` = unigrams + bigrams. |
+| `min_df` | Ignore terms appearing in fewer than N documents (or fraction). Removes rare noise words. |
+| `max_df` | Ignore terms appearing in more than N documents (or fraction). Removes ubiquitous words. |
+| `binary` | If `True`, counts become 0/1 (word present or not). |
+| `stop_words` | `'english'` removes built-in stop words during vectorization. |
+| `token_pattern` | Regex for what constitutes a token. |
+| `.vocabulary_` | Dict mapping word → column index |
+| `.get_feature_names_out()` | Array of vocabulary words in column order |
+| `.fit(corpus)` | Learns vocabulary from training corpus |
+| `.transform(corpus)` | Converts text to count matrix |
+| `.fit_transform(corpus)` | Fit then transform in one step |
+
+```python
+from sklearn.feature_extraction.text import CountVectorizer
+import pandas as pd
+
+sample_corpus = [
+    "free prize call now",
+    "free entry win cash",
+    "going to the store later",
+    "call me when you can"
+]
+
+cv = CountVectorizer()
+X  = cv.fit_transform(sample_corpus)
+
+print("Vocabulary:", cv.vocabulary_)
+print("\nFeature names:", cv.get_feature_names_out())
+print("\nCount matrix (dense):")
+print(pd.DataFrame(
+    X.toarray(),
+    columns=cv.get_feature_names_out()
+))
+```
+
+**Output:**
+```
+Vocabulary: {'free': 2, 'prize': 5, 'call': 0, 'now': 4, 'entry': 1, 'win': 7, 'cash': 1, ...}
+
+Count matrix:
+   call  cash  entry  free  going  later  me  now  prize  store  the  to  when  win  you
+0     1     0      0     1      0      0   0    1      1      0    0   0     0    0    0
+1     0     1      1     1      0      0   0    0      0      0    0   0     0    1    0
+2     0     0      0     0      1      1   0    0      0      1    1   1     0    0    0
+3     1     0      0     0      0      0   1    0      0      0    0   0     1    0    1
+```
+
+Each row is a document, each column is a word. The matrix is very **sparse** — most words are absent from any given document, so most values are zero. CountVectorizer returns a `scipy.sparse` matrix for memory efficiency.
+
+---
+
+### 6.2 The Problem With Raw Counts — Enter TF-IDF
+
+Raw word counts have a critical flaw: they do not account for how common a word is across all documents.
+
+Consider the word `"call"`. If it appears 5 times in a message, is that significant? Only if `"call"` is relatively rare across all messages. If `"call"` appears in 90% of all messages, those 5 counts mean nothing — the word is too common to be discriminative.
+
+**TF-IDF** (Term Frequency–Inverse Document Frequency) addresses this by weighting each word by how rare it is across documents:
+
+```
+TF(t, d)  = count of term t in document d / total terms in d
+IDF(t)    = log( (1 + N) / (1 + df(t)) ) + 1    [sklearn's smoothed formula]
+TF-IDF(t, d) = TF(t, d) × IDF(t)
+```
+
+Where `N` is total number of documents and `df(t)` is the number of documents containing term `t`.
+
+- A word appearing in **many** documents gets a low IDF — it is not informative.
+- A word appearing in **few** documents gets a high IDF — it is distinctive.
+- A word appearing **many times in one document** but in few others gets a high TF-IDF — it is characteristic of that document.
+
+**Properties of `TfidfVectorizer`:**
+
+| Property / Parameter | Description |
+|---|---|
+| All `CountVectorizer` params | Same `max_features`, `ngram_range`, `min_df`, `max_df`, etc. |
+| `use_idf` | Whether to apply IDF weighting (default `True`) |
+| `smooth_idf` | Adds 1 to numerator and denominator to avoid division by zero |
+| `sublinear_tf` | If `True`, applies `1 + log(tf)` instead of raw `tf` — dampens high counts |
+| `norm` | `'l2'` (default) normalizes each row to unit length; `None` = no normalization |
+| `.idf_` | IDF weights per vocabulary term learned during `fit()` |
+
+```python
+from sklearn.feature_extraction.text import TfidfVectorizer
+import pandas as pd
+
+sample_corpus = [
+    "free prize call now",
+    "free entry win cash",
+    "going to the store later",
+    "call me when you can"
+]
+
+tfidf = TfidfVectorizer()
+X     = tfidf.fit_transform(sample_corpus)
+
+print("TF-IDF matrix (dense):")
+print(pd.DataFrame(
+    X.toarray().round(3),
+    columns=tfidf.get_feature_names_out()
+))
+
+print("\nIDF weights (lower = more common):")
+idf_df = pd.DataFrame({
+    'word': tfidf.get_feature_names_out(),
+    'idf':  tfidf.idf_.round(3)
+}).sort_values('idf')
+print(idf_df)
+```
+
+Words shared between documents (like `"free"` in rows 0 and 1, or `"call"` in rows 0 and 3) get lower IDF weights. Words unique to one document get higher IDF weights.
+
+---
+
+### 6.3 N-grams — Capturing Phrases
+
+**Definition:** A **unigram** is a single word. A **bigram** is a pair of consecutive words. An **n-gram** is a sequence of `n` consecutive words. N-grams let the vectorizer capture short phrases rather than only individual words.
+
+For example, `"not good"` as a bigram carries opposite meaning to the unigrams `"not"` and `"good"` in isolation. For spam detection, `"win cash"`, `"free prize"`, and `"click now"` are more informative as bigrams than as individual words.
+
+```python
+from sklearn.feature_extraction.text import CountVectorizer
+
+corpus = ["free prize win now", "not a good idea", "win free cash prize"]
+
+# Unigrams only
+cv_uni = CountVectorizer(ngram_range=(1, 1))
+# Unigrams + bigrams
+cv_bi  = CountVectorizer(ngram_range=(1, 2))
+
+import pandas as pd
+X_uni = cv_uni.fit_transform(corpus)
+X_bi  = cv_bi.fit_transform(corpus)
+
+print(f"Unigrams only:         {X_uni.shape[1]} features")
+print(f"Unigrams + bigrams:    {X_bi.shape[1]} features")
+
+print("\nBigram features added:")
+uni_feats = set(cv_uni.get_feature_names_out())
+bi_feats  = set(cv_bi.get_feature_names_out())
+print([f for f in bi_feats if f not in uni_feats])
+# ['free prize', 'prize win', 'win now', 'not good', 'good idea', 'win free', 'free cash', 'cash prize']
+```
+
+> N-grams increase feature count significantly. Unigrams for a 5000-message corpus might produce 10,000 features. Adding bigrams can multiply this 5–10×. Use `max_features` to cap the vocabulary and keep only the most informative n-grams.
+
+---
+
+### 6.4 Vectorization Applied to the Full Dataset
+
+```python
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import train_test_split
+import pandas as pd
+
+# Binary-encode the label: spam=1, ham=0
+df['label_encoded'] = (df['label'] == 'spam').astype(int)
+
+X = df['clean_text']
+y = df['label_encoded']
+
+# Split first — fit vectorizer on TRAINING data only
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+
+print(f"Train: {len(X_train)} | Test: {len(X_test)}")
+print(f"Train spam: {y_train.sum()} | Test spam: {y_test.sum()}")
+
+# Fit on train only — transform both
+# This is critical: the test set must not influence vocabulary learning
+tfidf = TfidfVectorizer(
+    max_features  = 5000,
+    ngram_range   = (1, 2),
+    min_df        = 2,       # ignore words appearing in fewer than 2 documents
+    sublinear_tf  = True     # dampen high frequency counts
+)
+
+X_train_vec = tfidf.fit_transform(X_train)    # fit + transform on training data
+X_test_vec  = tfidf.transform(X_test)         # transform only — vocabulary already fixed
+
+print(f"\nTraining matrix shape: {X_train_vec.shape}")
+print(f"Test matrix shape:     {X_test_vec.shape}")
+print(f"Matrix density: {X_train_vec.nnz / (X_train_vec.shape[0] * X_train_vec.shape[1]):.4f}")
+# Very sparse — most entries are 0
+```
+
+> **Critical rule:** Always `fit` the vectorizer on **training data only**, then `transform` both train and test. If you fit on the full dataset, the vectorizer has seen the test set's vocabulary — this is **data leakage**. Words in the test set that are rare or unique get inflated IDF weights computed from a larger pool, giving the model illegitimate information about the test distribution.
+
+---
+
+## 7. Naive Bayes — The Algorithm
+
+### 7.1 Bayes' Theorem
+
+Naive Bayes is a probabilistic classifier grounded in **Bayes' Theorem**:
+
+```
+P(class | document) = P(document | class) × P(class) / P(document)
+```
+
+In English: the probability that this document belongs to a class, given the words it contains, is proportional to:
+- How likely these words are to appear given that class (`P(document | class)` — the **likelihood**)
+- How common that class is overall (`P(class)` — the **prior**)
+
+For classification, `P(document)` is the same for all classes and is ignored. We simply pick the class with the highest numerator:
+
+```
+predicted_class = argmax_c [ P(class=c) × P(document | class=c) ]
+```
+
+### 7.2 The "Naive" Assumption
+
+The word "naive" refers to the assumption that all words in a document are **conditionally independent** given the class. This means:
+
+```
+P(document | class) = P(word₁ | class) × P(word₂ | class) × ... × P(wordₙ | class)
+```
+
+This is almost certainly false in reality — words are not independent (the word "free" makes the word "prize" more likely). But it is a useful simplification that dramatically reduces the computational complexity of the model. Despite the false assumption, Naive Bayes works surprisingly well in practice for text classification.
+
+### 7.3 How It Learns
+
+Training Naive Bayes on our spam dataset means:
+
+**1. Compute priors:**
+```
+P(spam) = count(spam messages) / count(all messages) = 747/5572 ≈ 0.134
+P(ham)  = 1 - P(spam) ≈ 0.866
+```
+
+**2. Compute word likelihoods per class:**
+
+For every word `w` in the vocabulary:
+```
+P(w | spam) = (count of w in spam messages + α) / (total words in spam + α × vocab_size)
+P(w | ham)  = (count of w in ham messages  + α) / (total words in ham  + α × vocab_size)
+```
+
+The `+ α` is **Laplace smoothing** (also called additive smoothing). Without it, a word that never appeared in training spam messages would have `P(w | spam) = 0`, which would make the entire product zero — a single unseen word would classify any message as non-spam regardless of all other words. Laplace smoothing prevents any probability from being exactly zero.
+
+**3. Classify a new message:**
+
+For message `"FREE prize WIN"`:
+```
+score(spam) = log P(spam) + log P("free"|spam) + log P("prize"|spam) + log P("win"|spam)
+score(ham)  = log P(ham)  + log P("free"|ham)  + log P("prize"|ham)  + log P("win"|ham)
+```
+
+We use log-probabilities to avoid numerical underflow — multiplying many small probabilities together produces numbers too small for floating-point representation.
+
+Whichever class has the higher score is the prediction.
+
+---
+
+### 7.4 Three Variants of Naive Bayes for Text
+
+| Variant | Input Assumes | Best For |
+|---|---|---|
+| `MultinomialNB` | Word **counts** or TF-IDF values — non-negative integers or floats | Standard text classification with frequency information |
+| `BernoulliNB` | Binary features — word **present** (1) or **absent** (0) | Short texts, keywords presence/absence matters more than frequency |
+| `ComplementNB` | Same as Multinomial but estimates complement class | Imbalanced datasets — often outperforms MultinomialNB |
+
+**`MultinomialNB`** is the standard choice for most text classification tasks. It works with both raw counts and TF-IDF values.
+
+**`BernoulliNB`** ignores how many times a word appears and only cares whether it appeared at all. Works better for very short texts where word frequency carries little signal.
+
+**`ComplementNB`** was specifically designed for imbalanced text datasets. Instead of estimating `P(word | class)`, it estimates `P(word | NOT class)` — the complement. This produces more stable estimates when one class has very few training examples.
+
+**Properties shared by all Naive Bayes classifiers:**
+
+| Property / Parameter | Description |
+|---|---|
+| `alpha` | Smoothing parameter (Laplace smoothing). Default `1.0`. Lower values = less smoothing = higher variance. |
+| `fit_prior` | Whether to learn class priors from data. If `False`, uses uniform priors. |
+| `class_prior` | Manually specify class probabilities instead of learning from data. |
+| `.class_log_prior_` | Log of learned class probabilities `P(class)` |
+| `.feature_log_prob_` | Log of learned word likelihoods `P(word | class)` — shape `(n_classes, n_features)` |
+| `.class_count_` | Number of training samples per class |
+| `.feature_count_` | Sum of word counts per class |
+| `.predict(X)` | Returns predicted class labels |
+| `.predict_proba(X)` | Returns probability estimates per class |
+| `.predict_log_proba(X)` | Returns log probability estimates |
+
+---
+
+## 8. Fitting Naive Bayes — Step by Step
+
+### Step 1 — Fit the Model
+
+```python
+from sklearn.naive_bayes import MultinomialNB
+
+nb = MultinomialNB(alpha=1.0)    # alpha=1.0 is standard Laplace smoothing
+nb.fit(X_train_vec, y_train)
+
+print("Model fitted.")
+print(f"Classes:      {nb.classes_}")
+print(f"Class counts: {nb.class_count_}")
+print(f"Class priors (log): {nb.class_log_prior_.round(4)}")
+print(f"Class priors:       {np.exp(nb.class_log_prior_).round(4)}")
+# Should match our dataset's class distribution: ~[0.866, 0.134]
+```
+
+### Step 2 — Inspect What the Model Learned
+
+```python
+import numpy as np
+import pandas as pd
+
+feature_names = tfidf.get_feature_names_out()
+
+# Feature log probs: shape (2, n_features)
+# Row 0 = ham class, Row 1 = spam class
+log_probs = nb.feature_log_prob_
+
+# Most indicative spam words (highest P(word|spam) - P(word|ham))
+spam_ham_diff = log_probs[1] - log_probs[0]    # spam log prob - ham log prob
+
+top_spam_idx = spam_ham_diff.argsort()[-20:][::-1]
+top_ham_idx  = spam_ham_diff.argsort()[:20]
+
+print("Top 20 most SPAM-indicative tokens:")
+for idx in top_spam_idx:
+    print(f"  {feature_names[idx]:<25} diff={spam_ham_diff[idx]:.3f}")
+
+print("\nTop 20 most HAM-indicative tokens:")
+for idx in top_ham_idx:
+    print(f"  {feature_names[idx]:<25} diff={spam_ham_diff[idx]:.3f}")
+```
+
+This directly reveals what the model has learned. You should see spam tokens like `free`, `prize`, `win`, `call`, `urgent`, `claim` and ham tokens like everyday conversational words. If suspicious or unexpected tokens appear in the top lists, it suggests a preprocessing issue.
+
+### Step 3 — Make Predictions
+
+```python
+y_pred      = nb.predict(X_test_vec)
+y_pred_prob = nb.predict_proba(X_test_vec)
+
+print("Sample predictions:")
+for i in range(5):
+    raw_text  = X_test.iloc[i]
+    true_lbl  = 'spam' if y_test.iloc[i] == 1 else 'ham'
+    pred_lbl  = 'spam' if y_pred[i]      == 1 else 'ham'
+    spam_prob = y_pred_prob[i][1]
+    marker    = "✓" if true_lbl == pred_lbl else "✗"
+
+    print(f"\n  {marker} True: {true_lbl:<5} | Pred: {pred_lbl:<5} | P(spam)={spam_prob:.3f}")
+    print(f"    Text: {raw_text[:80]}...")
+```
+
+---
+
+## 9. Evaluation
+
+Text classification on imbalanced datasets requires looking beyond accuracy. Our dataset is ~87% ham — a model that predicts ham for every message achieves 87% accuracy while being completely useless. We care specifically about how well the model catches spam (recall) without falsely flagging legitimate messages (precision).
+
+### 9.1 Full Evaluation Suite
+
+```python
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score,
+    f1_score, roc_auc_score, classification_report,
+    confusion_matrix
+)
+import numpy as np
+
+print("=" * 50)
+print("NAIVE BAYES — EVALUATION RESULTS")
+print("=" * 50)
+
+print(f"\nAccuracy:  {accuracy_score(y_test, y_pred):.4f}")
+print(f"Precision: {precision_score(y_test, y_pred):.4f}  "
+      f"(of all flagged spam, how many actually are?)")
+print(f"Recall:    {recall_score(y_test, y_pred):.4f}  "
+      f"(of all actual spam, how many did we catch?)")
+print(f"F1 Score:  {f1_score(y_test, y_pred):.4f}")
+print(f"ROC-AUC:   {roc_auc_score(y_test, y_pred_prob[:, 1]):.4f}")
+
+print("\nDetailed Report:")
+print(classification_report(y_test, y_pred, target_names=['ham', 'spam']))
+
+print("Confusion Matrix:")
+cm = confusion_matrix(y_test, y_pred)
+cm_df = pd.DataFrame(
+    cm,
+    index   = ['Actual HAM', 'Actual SPAM'],
+    columns = ['Predicted HAM', 'Predicted SPAM']
+)
+print(cm_df)
+```
+
+### 9.2 Reading the Confusion Matrix
+
+```
+                 Predicted HAM    Predicted SPAM
+Actual HAM            964               2          ← False Positives (legitimate marked as spam)
+Actual SPAM             9             140          ← False Negatives (spam that slipped through)
+```
+
+In a spam filter:
+- **False Positives** (legitimate email in spam folder) are **very costly** — the user misses important messages.
+- **False Negatives** (spam reaching inbox) are annoying but tolerable.
+
+This means we should optimize for **high precision** — when we say something is spam, we need to be right. Recall (catching all spam) is secondary.
+
+### 9.3 Analyzing Misclassifications
+
+```python
+import pandas as pd
+
+results = pd.DataFrame({
+    'text':         X_test.values,
+    'clean_text':   df.loc[X_test.index, 'clean_text'].values,
+    'true':         y_test.values,
+    'predicted':    y_pred,
+    'prob_spam':    y_pred_prob[:, 1].round(3)
+})
+
+# False Positives: ham predicted as spam
+fp = results[(results['true'] == 0) & (results['predicted'] == 1)]
+print(f"False Positives (ham → spam): {len(fp)}")
+print(fp[['text', 'prob_spam']].to_string())
+
+# False Negatives: spam predicted as ham
+fn = results[(results['true'] == 1) & (results['predicted'] == 0)]
+print(f"\nFalse Negatives (spam → ham): {len(fn)}")
+print(fn[['text', 'prob_spam']].to_string())
+```
+
+Studying misclassifications tells you exactly what the model is getting wrong and why. False negatives often involve spam messages that use unusual vocabulary or mild language. False positives often involve ham messages with spam-like words used innocuously.
+
+---
+
+## 10. The Full Pipeline
+
+Now we encapsulate everything into a single, clean, production-ready pipeline.
+
+```python
+import re
+import nltk
+import pandas as pd
+import numpy as np
+import urllib.request
+import zipfile
+
+from nltk.corpus   import stopwords
+from nltk.tokenize import word_tokenize
+from nltk.stem     import PorterStemmer
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.naive_bayes  import MultinomialNB
+from sklearn.pipeline     import Pipeline
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
+from sklearn.metrics import classification_report, confusion_matrix
+
+# ── 1. Download NLTK resources ────────────────────────────────
+for resource in ['punkt', 'punkt_tab', 'stopwords', 'wordnet']:
+    nltk.download(resource, quiet=True)
+
+# ── 2. Load Data ──────────────────────────────────────────────
+urllib.request.urlretrieve(
+    "https://archive.ics.uci.edu/ml/machine-learning-databases/00228/smsspamcollection.zip",
+    "smsspam.zip"
+)
+with zipfile.ZipFile("smsspam.zip") as z:
+    z.extractall("smsspam")
+
+df = pd.read_csv("smsspam/SMSSpamCollection", sep="\t",
+                 header=None, names=["label", "text"], encoding="latin-1")
+df = df.drop_duplicates()
+df['label_encoded'] = (df['label'] == 'spam').astype(int)
+
+# ── 3. Preprocessing ──────────────────────────────────────────
+stop_words = set(stopwords.words('english'))
+stemmer    = PorterStemmer()
+
+def preprocess(text):
+    text = text.lower()
+    text = re.sub(r'http\S+|www\.\S+', '', text)
+    text = re.sub(r'@\w+|#\w+', '', text)
+    text = re.sub(r'[^\w\s]', '', text)
+    text = re.sub(r'\d+', '', text)
+    tokens = word_tokenize(text)
+    tokens = [stemmer.stem(t) for t in tokens
+              if t not in stop_words and len(t) > 2]
+    return ' '.join(tokens)
+
+df['clean_text'] = df['text'].apply(preprocess)
+
+# ── 4. Train / Test Split ─────────────────────────────────────
+X_train, X_test, y_train, y_test = train_test_split(
+    df['clean_text'], df['label_encoded'],
+    test_size=0.2, stratify=df['label_encoded'], random_state=42
+)
+
+# ── 5. Build sklearn Pipeline ─────────────────────────────────
+pipeline = Pipeline([
+    ('tfidf', TfidfVectorizer(
+        max_features = 5000,
+        ngram_range  = (1, 2),
+        min_df       = 2,
+        sublinear_tf = True
+    )),
+    ('nb', MultinomialNB(alpha=1.0))
+])
+
+# ── 6. Cross-Validate ─────────────────────────────────────────
+skf    = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+scores = cross_val_score(pipeline, X_train, y_train, cv=skf, scoring='f1')
+print(f"CV F1:  {scores.mean():.4f} ± {scores.std():.4f}")
+
+# ── 7. Final Fit and Evaluate ─────────────────────────────────
+pipeline.fit(X_train, y_train)
+y_pred      = pipeline.predict(X_test)
+y_pred_prob = pipeline.predict_proba(X_test)[:, 1]
+
+print(classification_report(y_test, y_pred, target_names=['ham', 'spam']))
+
+# ── 8. Live Inference ─────────────────────────────────────────
+def classify_message(raw_text):
+    clean = preprocess(raw_text)
+    pred  = pipeline.predict([clean])[0]
+    prob  = pipeline.predict_proba([clean])[0][1]
+    label = 'SPAM' if pred == 1 else 'HAM'
+    return f"{label} (P(spam)={prob:.3f})"
+
+test_messages = [
+    "FREE entry into our prize draw! Call 0800-WIN to claim £1000!",
+    "Hey, are you coming to lunch today? Let me know",
+    "URGENT: Your account will be suspended. Verify now at www.fakebank.com",
+    "Can you pick up milk on the way home?",
+    "Congratulations! You have been selected to win a luxury holiday!"
+]
+
+print("\nLive Inference:")
+for msg in test_messages:
+    print(f"  {classify_message(msg)}")
+    print(f"  → \"{msg[:70]}\"")
+    print()
+```
+
+---
+
+## 11. Improving the Model
+
+### 11.1 Comparing All Three Naive Bayes Variants
+
+```python
+from sklearn.naive_bayes import MultinomialNB, BernoulliNB, ComplementNB
+from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import cross_val_score, StratifiedKFold
+import pandas as pd
+
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+configs = {
+    'MultinomialNB + TF-IDF': Pipeline([
+        ('vec', TfidfVectorizer(max_features=5000, ngram_range=(1,2),
+                                min_df=2, sublinear_tf=True)),
+        ('nb',  MultinomialNB(alpha=1.0))
+    ]),
+    'MultinomialNB + Counts': Pipeline([
+        ('vec', CountVectorizer(max_features=5000, ngram_range=(1,2), min_df=2)),
+        ('nb',  MultinomialNB(alpha=1.0))
+    ]),
+    'BernoulliNB + Binary':   Pipeline([
+        ('vec', CountVectorizer(max_features=5000, binary=True)),
+        ('nb',  BernoulliNB(alpha=1.0))
+    ]),
+    'ComplementNB + TF-IDF':  Pipeline([
+        ('vec', TfidfVectorizer(max_features=5000, ngram_range=(1,2),
+                                min_df=2, sublinear_tf=True)),
+        ('nb',  ComplementNB(alpha=1.0))
+    ]),
+}
+
+results = []
+for name, pipe in configs.items():
+    f1  = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='f1').mean()
+    roc = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='roc_auc').mean()
+    pre = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='precision').mean()
+    rec = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='recall').mean()
+    results.append({'Model': name, 'F1': round(f1,4), 'ROC-AUC': round(roc,4),
+                    'Precision': round(pre,4), 'Recall': round(rec,4)})
+
+print(pd.DataFrame(results).sort_values('F1', ascending=False).to_string(index=False))
+```
+
+### 11.2 Tuning the Alpha Parameter
+
+Alpha controls Laplace smoothing. A lower alpha assumes the model should trust the training data more (less smoothing). A higher alpha produces a more uniform, conservative model.
+
+```python
+from sklearn.model_selection import GridSearchCV
+
+pipeline_tune = Pipeline([
+    ('tfidf', TfidfVectorizer(max_features=5000, ngram_range=(1,2),
+                               min_df=2, sublinear_tf=True)),
+    ('nb',    MultinomialNB())
+])
+
+param_grid = {
+    'nb__alpha': [0.01, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0]
+}
+
+grid = GridSearchCV(
+    pipeline_tune, param_grid,
+    cv=skf, scoring='f1', n_jobs=-1
+)
+grid.fit(X_train, y_train)
+
+print(f"Best alpha:  {grid.best_params_['nb__alpha']}")
+print(f"Best CV F1:  {grid.best_score_:.4f}")
+
+# Full results
+for mean, std, params in zip(
+    grid.cv_results_['mean_test_score'],
+    grid.cv_results_['std_test_score'],
+    grid.cv_results_['params']
+):
+    print(f"  alpha={params['nb__alpha']:<6} → F1={mean:.4f} ± {std:.4f}")
+```
+
+### 11.3 Comparing Against Other Classifiers
+
+Naive Bayes is a strong baseline for text. Here we compare it to other classifiers using the same TF-IDF features.
+
+```python
+from sklearn.linear_model  import LogisticRegression, SGDClassifier
+from sklearn.svm           import LinearSVC
+from sklearn.naive_bayes   import MultinomialNB, ComplementNB
+from sklearn.ensemble      import RandomForestClassifier
+from sklearn.pipeline      import Pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import cross_val_score, StratifiedKFold
+import pandas as pd
+
+tfidf_step = ('tfidf', TfidfVectorizer(
+    max_features=5000, ngram_range=(1,2), min_df=2, sublinear_tf=True
+))
+
+classifiers = {
+    'Naive Bayes (Complement)': ComplementNB(alpha=0.1),
+    'Logistic Regression':      LogisticRegression(C=1.0, max_iter=1000, solver='saga'),
+    'Linear SVM':               LinearSVC(C=1.0, max_iter=2000),
+    'SGD Classifier':           SGDClassifier(loss='modified_huber', random_state=42),
+    'Random Forest':            RandomForestClassifier(n_estimators=100, random_state=42),
+}
+
+skf     = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+results = []
+
+for name, clf in classifiers.items():
+    pipe = Pipeline([tfidf_step, ('clf', clf)])
+    f1   = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='f1').mean()
+    roc  = cross_val_score(pipe, X_train, y_train, cv=skf, scoring='roc_auc').mean()
+    results.append({'Classifier': name, 'F1': round(f1,4), 'ROC-AUC': round(roc,4)})
+
+print(pd.DataFrame(results).sort_values('F1', ascending=False).to_string(index=False))
+```
+
+> Logistic Regression and Linear SVM typically match or beat Naive Bayes on larger, cleaner datasets. Naive Bayes advantages are: it trains instantly, degrades gracefully with small data, handles high-dimensional sparse features natively, and is easily interpretable through its per-class word probabilities.
+
+### 11.4 Custom Vocabulary — Domain-Specific Preprocessing
+
+For spam in particular, some signal is lost by standard preprocessing. Here we add domain-specific features before vectorization.
+
+```python
+import re
+
+def preprocess_spam_aware(text):
+    """Preserves spam-indicative signals that generic preprocessing discards."""
+
+    # Flag presence of ALL-CAPS words before lowercasing
+    n_caps  = sum(1 for w in text.split() if w.isupper() and len(w) > 1)
+    has_url = int(bool(re.search(r'http|www\.', text, re.I)))
+
+    # Standard preprocessing
+    text = text.lower()
+    text = re.sub(r'http\S+|www\.\S+', ' _URL_ ', text)   # replace URL with token
+    text = re.sub(r'[£$€]\d+|\d+[£$€]', ' _MONEY_ ', text)  # flag monetary amounts
+    text = re.sub(r'\b(free|win|prize|cash|urgent|claim)\b', r'_SPAM_\1_', text)
+    text = re.sub(r'[^\w\s]', '', text)
+    text = re.sub(r'\d+', '', text)
+    tokens = word_tokenize(text)
+    tokens = [stemmer.stem(t) for t in tokens
+              if t not in stop_words and len(t) > 2]
+
+    # Append synthetic tokens for structural features
+    if n_caps >= 2:
+        tokens.extend(['_MANYCAPS_'] * min(n_caps, 5))
+    if has_url:
+        tokens.append('_HASURL_')
+
+    return ' '.join(tokens)
+
+df['clean_text_v2'] = df['text'].apply(preprocess_spam_aware)
+
+# Retrain and compare
+X2_train, X2_test, y2_train, y2_test = train_test_split(
+    df['clean_text_v2'], df['label_encoded'],
+    test_size=0.2, stratify=df['label_encoded'], random_state=42
+)
+
+pipeline_v2 = Pipeline([
+    ('tfidf', TfidfVectorizer(max_features=6000, ngram_range=(1,2),
+                               min_df=2, sublinear_tf=True)),
+    ('nb', ComplementNB(alpha=0.1))
+])
+
+scores_v1 = cross_val_score(pipeline,    X_train,  y_train,  cv=skf, scoring='f1')
+scores_v2 = cross_val_score(pipeline_v2, X2_train, y2_train, cv=skf, scoring='f1')
+
+print(f"Standard preprocessing CV F1:       {scores_v1.mean():.4f}")
+print(f"Spam-aware preprocessing CV F1:     {scores_v2.mean():.4f}")
+```
+
+### 11.5 Saving the Final Model
+
+```python
+import joblib
+
+# Save the complete pipeline (vectorizer + model together)
+joblib.dump(pipeline_v2, 'spam_classifier.joblib', compress=3)
+
+# Load and use
+loaded_pipeline = joblib.load('spam_classifier.joblib')
+
+# The pipeline expects preprocessed text
+new_messages_preprocessed = [
+    preprocess_spam_aware("FREE! Click here to claim your prize"),
+    preprocess_spam_aware("Can we meet tomorrow morning at 9?")
+]
+
+preds = loaded_pipeline.predict(new_messages_preprocessed)
+probs = loaded_pipeline.predict_proba(new_messages_preprocessed)[:, 1]
+
+for msg, pred, prob in zip(new_messages_preprocessed, preds, probs):
+    label = 'SPAM' if pred == 1 else 'HAM'
+    print(f"{label} (P={prob:.3f}) — {msg[:60]}")
+```
